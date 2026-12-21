@@ -37,6 +37,8 @@ def build_dry_run_script() -> VideoScript:
         StoryboardScene(
             type="hero_chips",
             narration="วงการเอไอสั่นสะเทือนอีกครั้ง เมื่อโมเดลรุ่นใหม่เปิดตัวพร้อมความเร็วที่เหนือกว่าเดิมหลายเท่า",
+            mood="excited",
+            show_mascot=True,
             data={
                 "badge": "ข่าวใหญ่แห่งวงการ AI",
                 "headline": "เปิดตัวโมเดล AI รุ่นใหม่ เร็วขึ้น 17 เท่า ใช้งานได้จริงวันนี้",
@@ -47,6 +49,8 @@ def build_dry_run_script() -> VideoScript:
         StoryboardScene(
             type="numbered_list",
             narration="มาดูสี่จุดเด่นสำคัญที่ทำให้โมเดลนี้ถูกพูดถึงไปทั่วโลกกันครับ",
+            mood="normal",
+            show_mascot=True,
             data={
                 "title": "4 จุดเด่นที่เปลี่ยนเกมการทำงาน",
                 "items": [
@@ -60,6 +64,8 @@ def build_dry_run_script() -> VideoScript:
         StoryboardScene(
             type="vs_compare",
             narration="เทียบให้เห็นชัดๆ ระหว่างการทำงานแบบเดิมกับแบบใหม่ที่ใช้เอไอช่วยวางแผน",
+            mood="normal",
+            show_mascot=False,
             data={
                 "title": "เทียบชัดๆ แบบเดิม vs แบบใหม่",
                 "left_label": "แบบเดิม",
@@ -79,6 +85,8 @@ def build_dry_run_script() -> VideoScript:
         StoryboardScene(
             type="stat_bars",
             narration="ดูตัวเลขทดสอบจริง ความเร็วประมวลผลพุ่งขึ้นสิบเจ็ดเท่า และประหยัดเวลาผลิตคอนเทนต์ได้สูงสุดเก้าสิบเปอร์เซ็นต์",
+            mood="surprised",
+            show_mascot=False,
             data={
                 "title": "ตัวเลขทดสอบประสิทธิภาพจริง",
                 "stats": [
@@ -91,6 +99,8 @@ def build_dry_run_script() -> VideoScript:
         StoryboardScene(
             type="checklist",
             narration="ใครที่ควรเริ่มลองใช้งานตั้งแต่วันนี้ ลองเช็กตามรายการนี้เลยครับ",
+            mood="normal",
+            show_mascot=True,
             data={
                 "title": "ใครควรเริ่มใช้งานทันที",
                 "items": [
@@ -103,6 +113,8 @@ def build_dry_run_script() -> VideoScript:
         StoryboardScene(
             type="quote_card",
             narration="เทคโนโลยีไม่ได้มาแทนที่คนทำงาน แต่คนที่ใช้เทคโนโลยีเป็นจะก้าวไปได้เร็วกว่าเสมอ",
+            mood="excited",
+            show_mascot=True,
             data={
                 "tag": "KEY TAKEAWAY",
                 "quote": "AI ไม่ได้มาแทนที่คนทำงาน แต่คนที่ใช้ AI เป็นจะสร้างผลงานได้เร็วและโดดเด่นกว่าเดิมหลายเท่า",

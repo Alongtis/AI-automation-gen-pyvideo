@@ -66,10 +66,14 @@ export interface QuoteCardData {
   author?: string;
 }
 
+export type MascotMood = 'normal' | 'excited' | 'surprised';
+
 export interface StoryboardSceneProps {
   type: SceneType;
   narration: string;
   data: Record<string, unknown>;
+  mood?: MascotMood;
+  show_mascot?: boolean;
   durationInFrames: number;
   audioSrc?: string | null;
   imageSrc?: string | null;

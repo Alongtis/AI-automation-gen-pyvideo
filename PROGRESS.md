@@ -11,6 +11,7 @@
 | แยก Config 4 Agents (`LLM_*`, `TTS_*`, `IMAGE_*`, `VIDEO_*`) + `.env.example` | ✅ เสร็จแล้ว |
 | Dynamic Storyboard JSON Schema (4 ธีม + 6 ชนิดฉากไม่ซ้ำติดกัน + validation/fallback) | ✅ เสร็จแล้ว |
 | โปรเจกต์ Remotion (`remotion/`) รองรับ 1080x1920 30fps + Noto Sans Thai + Audio Sync | ✅ เสร็จแล้ว |
+| มาสคอตเห็ดนักข่าว (`remotion/src/theme.ts`, `MushroomMascot.tsx`, สไปรต์ 4 ท่า + `mood`/`show_mascot` ใน LLM Schema) | ✅ เสร็จแล้ว |
 | Web UI ตั้งค่า `.env` + สั่งรัน `--dry-run`/`--once` + ดู Log & พรีวิว MP4 ใน Docker (`web-ui` service, `start-ui.bat`) | ✅ เสร็จแล้ว |
 | อัปเดตกฎเหล็กใน `.agent/skills/` (ห้ามอ่าน `.env` + ห้ามรันบนเครื่อง Host ต้องผ่าน Docker เท่านั้น) | ✅ เสร็จแล้ว |
 | โพสต์ Facebook Reels / YouTube Shorts / TikTok / Discord Webhook (`src/publisher.py`) | ✅ คงไว้ครบถ้วน |

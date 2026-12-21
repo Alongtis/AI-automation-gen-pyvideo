@@ -2,6 +2,7 @@ import React from 'react';
 import {AbsoluteFill, Audio, Series, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
 import {AmbientBackground} from './components/AmbientBackground';
 import {IntroCard, OutroCard} from './components/IntroOutro';
+import {MushroomMascot} from './components/MushroomMascot';
 import {
   ChecklistScene,
   HeroChipsScene,
@@ -32,6 +33,23 @@ const SceneRenderer: React.FC<{
   totalScenes: number;
 }> = ({scene, themeName, channelName, badge, sceneIndex, totalScenes}) => {
   const theme = getTheme(themeName);
+  const frame = useCurrentFrame();
+  const {fps} = useVideoConfig();
+
+  const totalFrames = Math.max(45, scene.durationInFrames || 90);
+  const speakingEndFrame = Math.max(15, totalFrames - Math.round(fps * 0.35));
+  const hasNarration = Boolean(scene.narration && scene.narration.trim().length > 0);
+  const isSpeaking = hasNarration && frame >= 3 && frame <= speakingEndFrame;
+
+  // Deterministic syllable-like speech volume envelope (0..1)
+  const rawEnvelope = isSpeaking
+    ? 0.45 + 0.35 * Math.sin(frame * 0.52 + sceneIndex) + 0.2 * Math.sin(frame * 1.13)
+    : 0;
+  const volume = Math.max(0, Math.min(1, rawEnvelope));
+
+  const isFullscreenDataScene = scene.type === 'stat_bars' || scene.type === 'vs_compare';
+  const showMascot =
+    typeof scene.show_mascot === 'boolean' ? scene.show_mascot : !isFullscreenDataScene;
 
   const renderContent = () => {
     switch (scene.type) {
@@ -105,6 +123,13 @@ const SceneRenderer: React.FC<{
       </div>
 
       {renderContent()}
+
+      <MushroomMascot
+        mood={scene.mood || 'normal'}
+        isSpeaking={isSpeaking}
+        volume={volume}
+        visible={showMascot}
+      />
 
       <SubtitleBar
         narration={scene.narration}

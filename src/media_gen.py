@@ -202,6 +202,8 @@ def generate_media(
                     "type": scene.type,
                     "narration": scene.narration,
                     "data": scene.data,
+                    "mood": scene.mood,
+                    "show_mascot": scene.show_mascot,
                     "durationInFrames": scene_frames,
                     "audioSrc": f"media/{ts}/{audio_filename}",
                     "imageSrc": image_rel_path,

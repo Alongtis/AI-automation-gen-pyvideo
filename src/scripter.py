@@ -39,6 +39,14 @@ ALLOWLISTED_SCENE_TYPES = (
     "quote_card",
 )
 
+ALLOWLISTED_MOODS = (
+    "normal",
+    "excited",
+    "surprised",
+)
+
+FULLSCREEN_DATA_SCENE_TYPES = frozenset({"stat_bars", "vs_compare"})
+
 _THAI_WEEKDAYS = (
     "วันจันทร์",
     "วันอังคาร",
@@ -97,6 +105,8 @@ class StoryboardScene:
     narration: str
     data: dict[str, Any]
     image_prompt: str = ""
+    mood: str = "normal"
+    show_mascot: bool = True
 
 
 @dataclass(frozen=True)
@@ -133,6 +143,8 @@ class VideoScript:
                     "type": s.type,
                     "narration": s.narration,
                     "data": s.data,
+                    "mood": s.mood,
+                    "show_mascot": s.show_mascot,
                 }
                 for s in self.scenes
             ],
@@ -435,12 +447,28 @@ def validate_and_build_script(
                 else ""
             )
 
+            raw_mood = str(raw_scene.get("mood") or "normal").strip().lower()
+            resolved_mood = raw_mood if raw_mood in ALLOWLISTED_MOODS else "normal"
+
+            raw_show_mascot = raw_scene.get("show_mascot")
+            if isinstance(raw_show_mascot, bool):
+                show_mascot = raw_show_mascot
+            elif isinstance(raw_show_mascot, str) and raw_show_mascot.strip().lower() in ("true", "false"):
+                show_mascot = raw_show_mascot.strip().lower() == "true"
+            else:
+                show_mascot = resolved_type not in FULLSCREEN_DATA_SCENE_TYPES
+
+            if resolved_type in FULLSCREEN_DATA_SCENE_TYPES:
+                show_mascot = False
+
             scenes.append(
                 StoryboardScene(
                     type=resolved_type,
                     narration=narration,
                     data=normalized_data,
                     image_prompt=styled_img,
+                    mood=resolved_mood,
+                    show_mascot=show_mascot,
                 )
             )
             prev_type = resolved_type
@@ -470,6 +498,8 @@ def validate_and_build_script(
                     badge=badge,
                     narration=pad_narration,
                 ),
+                mood="normal",
+                show_mascot=resolved_type not in FULLSCREEN_DATA_SCENE_TYPES,
             )
         )
         prev_type = resolved_type
@@ -519,7 +549,10 @@ def _build_prompts(news: NewsItem, config: AppConfig) -> tuple[str, str]:
         '  "social_caption": engaging Thai caption for social posts,\n'
         '  "hashtags": ["#AI", "#TechNews", ...]\n'
         "}\n\n"
-        "Each scene object MUST have: `type`, `narration` (Thai voiceover for that scene), and `data`.\n"
+        "Each scene object MUST have: `type`, `narration` (Thai voiceover for that scene), `data`, "
+        "`mood` (one of \"normal\", \"excited\", \"surprised\"), and `show_mascot` (boolean).\n"
+        "Set `show_mascot` to `false` for fullscreen chart/table/comparison scenes (`stat_bars`, `vs_compare`), "
+        "and `true` for presenter scenes (`hero_chips`, `numbered_list`, `checklist`, `quote_card`).\n"
         "Allowed `scene.type` values and their `data` schemas:\n"
         '1. "hero_chips": { "badge": "...", "headline": "...", "subtitle": "...", "chips": ["คืออะไร", "ทำงานยังไง", "ใครใช้ได้", "ต้องระวังอะไร"] }\n'
         '2. "numbered_list": { "title": "...", "items": [{ "number": "01", "title": "...", "desc": "..." }] } (2-4 items)\n'

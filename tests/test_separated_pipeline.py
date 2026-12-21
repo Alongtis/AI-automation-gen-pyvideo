@@ -11,6 +11,7 @@ from pathlib import Path
 from src.config import ConfigError, load_config
 from src.main import build_dry_run_script
 from src.scripter import (
+    ALLOWLISTED_MOODS,
     ALLOWLISTED_SCENE_TYPES,
     ALLOWLISTED_THEMES,
     validate_and_build_script,
@@ -90,6 +91,31 @@ class TestDynamicStoryboardValidation(unittest.TestCase):
         self.assertEqual(set(types), set(ALLOWLISTED_SCENE_TYPES))
         for i in range(1, len(types)):
             self.assertNotEqual(types[i], types[i - 1])
+
+    def test_mascot_mood_and_show_mascot_validation(self) -> None:
+        payload = {
+            "theme": "editorial_navy_red",
+            "badge": "NEWS",
+            "headline": "ทดสอบมาสคอตเห็ดนักข่าว",
+            "scenes": [
+                {"type": "hero_chips", "narration": "เปิดตัวข่าวใหญ่", "mood": "excited", "show_mascot": True, "data": {}},
+                {"type": "stat_bars", "narration": "ดูกราฟสถิติเต็มจอ", "mood": "surprised", "show_mascot": True, "data": {}},
+                {"type": "vs_compare", "narration": "เปรียบเทียบตาราง", "mood": "invalid_mood", "data": {}},
+                {"type": "quote_card", "narration": "สรุปทิ้งท้าย", "mood": "surprised", "data": {"quote": "สุดยอด"}},
+            ],
+            "outro": {"title": "ติดตามเลย", "cta": "กดซับ"},
+        }
+        script = validate_and_build_script(payload)
+        for scene in script.scenes:
+            self.assertIn(scene.mood, ALLOWLISTED_MOODS)
+        self.assertEqual(script.scenes[0].mood, "excited")
+        self.assertTrue(script.scenes[0].show_mascot)
+        # Fullscreen chart/comparison scenes always hide mascot
+        self.assertFalse(script.scenes[1].show_mascot)
+        self.assertFalse(script.scenes[2].show_mascot)
+        self.assertEqual(script.scenes[2].mood, "normal")
+        self.assertEqual(script.scenes[3].mood, "surprised")
+        self.assertTrue(script.scenes[3].show_mascot)
 
 
 class TestPluggableVideoAdapter(unittest.TestCase):

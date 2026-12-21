@@ -23,6 +23,6 @@ description: ปรับปรุงและดีบักขั้นตอ�
 - รักษาโครงสร้าง JSON Storyboard ของ `scripter.py` ให้เข้ากับ `media_gen.py` และ `remotion/` เสมอ (ห้ามชนิดฉากซ้ำติดกัน)
 
 ## ขั้นตอนปิดงานทุกครั้ง
-1. รัน `docker compose build` เมื่อแก้โค้ดใน `src/` หรือ `remotion/`
-2. ทดสอบใน Docker ด้วย `docker compose run --rm news-video-bot python -m src.main --dry-run` (หรือ `--once`)
-3. อัปเดต `PROGRESS.md` หากมีการเปลี่ยน provider หรือเพิ่มฟีเจอร์ใหม่
+1. รัน `docker compose build` และ `docker compose up -d web-ui` ทุกครั้งเมื่อแก้โค้ดใน `src/`, `remotion/`, หรือ `Dockerfile` เพื่อให้ทั้งบอทและ Web UI ใช้ image ล่าสุดเสมอ
+2. ทดสอบใน Docker (`unittest` + หากแก้ `remotion/` ให้รัน `npm run typecheck` และทดสอบเรนเดอร์ 1 ฉาก หรือ `--dry-run`)
+3. อัปเดต `PROGRESS.md` หากมีการเปลี่ยน provider หรือเพิ่มฟีเจอร์ใหม่ แล้ว `git commit` & `git push` (ตรวจว่าไม่มี `.env` ติดไปด้วย)

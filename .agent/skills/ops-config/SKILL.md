@@ -27,7 +27,7 @@ description: จัดการไฟล์ตั้งค่า config.py ค�
    - เปิด Web UI: `docker compose up -d web-ui` (เข้าผ่าน `http://127.0.0.1:8765`)
 
 ## ขั้นตอนปิดงานทุกครั้ง
-1. รัน `docker compose build` หากมีการแก้ `src/`, `remotion/`, หรือ `Dockerfile`
-2. ทดสอบใน Docker (`--dry-run` และ/หรือ `unittest`)
+1. รัน `docker compose build` และ `docker compose up -d web-ui` ทุกครั้งหากมีการแก้ `src/`, `remotion/`, หรือ `Dockerfile`
+2. ทดสอบใน Docker (`unittest`, `typecheck`/render ถ้าแก้ `remotion/`, และ/หรือ `--dry-run`)
 3. อัปเดต `PROGRESS.md` ตามงานที่ทำ (ห้ามใส่ค่าจริงจาก `.env`)
-4. **Git Workflow (ถ้ามี repo):** ตรวจ `git status` ว่าไม่มี `.env`, `data/`, `output/`, `node_modules/` ติดมา ห้าม push ตรงเข้า `main`
+4. **Git Workflow (ถ้ามี repo):** ตรวจ `git status` ว่าไม่มี `.env`, `data/`, `output/`, `node_modules/` ติดมา แล้ว `git commit` และ `git push`

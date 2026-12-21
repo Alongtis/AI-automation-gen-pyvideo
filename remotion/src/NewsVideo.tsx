@@ -52,20 +52,29 @@ const SceneRenderer: React.FC<{
     typeof scene.show_mascot === 'boolean' ? scene.show_mascot : !isFullscreenDataScene;
 
   const renderContent = () => {
+    const commonProps = {
+      theme,
+      durationInFrames: totalFrames,
+      narration: scene.narration,
+      imageSrc: scene.imageSrc,
+    };
+
     switch (scene.type) {
       case 'hero_chips':
-        return <HeroChipsScene data={scene.data as unknown as HeroChipsData} theme={theme} />;
+        return <HeroChipsScene data={scene.data as unknown as HeroChipsData} {...commonProps} />;
       case 'numbered_list':
-        return <NumberedListScene data={scene.data as unknown as NumberedListData} theme={theme} />;
+        return (
+          <NumberedListScene data={scene.data as unknown as NumberedListData} {...commonProps} />
+        );
       case 'vs_compare':
-        return <VsCompareScene data={scene.data as unknown as VsCompareData} theme={theme} />;
+        return <VsCompareScene data={scene.data as unknown as VsCompareData} {...commonProps} />;
       case 'stat_bars':
-        return <StatBarsScene data={scene.data as unknown as StatBarsData} theme={theme} />;
+        return <StatBarsScene data={scene.data as unknown as StatBarsData} {...commonProps} />;
       case 'checklist':
-        return <ChecklistScene data={scene.data as unknown as ChecklistData} theme={theme} />;
+        return <ChecklistScene data={scene.data as unknown as ChecklistData} {...commonProps} />;
       case 'quote_card':
       default:
-        return <QuoteCardScene data={scene.data as unknown as QuoteCardData} theme={theme} />;
+        return <QuoteCardScene data={scene.data as unknown as QuoteCardData} {...commonProps} />;
     }
   };
 

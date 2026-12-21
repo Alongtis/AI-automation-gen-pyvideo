@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 from src.config import ConfigError, load_config
+from src.fetcher import _extract_images_from_soup, _extract_rss_images, _make_soup
 from src.main import build_dry_run_script
 from src.scripter import (
     ALLOWLISTED_MOODS,
@@ -152,6 +153,49 @@ class TestWebUIEnvHelpers(unittest.TestCase):
             self.assertEqual(parsed["LLM_MODEL"], "deepseek-chat")
             self.assertEqual(parsed["LLM_USER_PROMPT_TEMPLATE"], "Line 1\nLine 2: {news_content}")
             self.assertEqual(parsed["TTS_PROVIDER"], "openai_compatible")
+
+
+class TestNewsImageExtraction(unittest.TestCase):
+    def test_extracts_og_and_article_images_filtering_icons(self) -> None:
+        html = """
+        <html>
+          <head>
+            <meta property="og:image" content="https://cdn.example.com/news/hero.jpg" />
+          </head>
+          <body>
+            <article>
+              <img src="/images/favicon.ico" width="16" height="16" />
+              <img src="/images/photo-1.png" width="800" height="500" />
+              <img data-src="https://cdn.example.com/news/photo-2.webp" />
+            </article>
+          </body>
+        </html>
+        """
+        soup = _make_soup(html)
+        urls = _extract_images_from_soup(soup, "https://news.example.com/post/1")
+        self.assertEqual(
+            urls,
+            [
+                "https://cdn.example.com/news/hero.jpg",
+                "https://news.example.com/images/photo-1.png",
+                "https://cdn.example.com/news/photo-2.webp",
+            ],
+        )
+
+    def test_extracts_rss_media_and_summary_images(self) -> None:
+        entry = {
+            "media_content": [{"url": "https://cdn.example.com/rss/cover.jpg"}],
+            "enclosures": [{"href": "https://cdn.example.com/rss/audio.mp3", "type": "audio/mpeg"}],
+        }
+        summary = '<p>News</p><img src="https://cdn.example.com/rss/inline.png" />'
+        urls = _extract_rss_images(entry, summary)
+        self.assertEqual(
+            urls,
+            [
+                "https://cdn.example.com/rss/cover.jpg",
+                "https://cdn.example.com/rss/inline.png",
+            ],
+        )
 
 
 if __name__ == "__main__":

@@ -179,7 +179,7 @@ def process_single_news(news: NewsItem, config: AppConfig) -> bool:
         return False
 
     try:
-        media = generate_media(script, config)
+        media = generate_media(script, config, news_image_urls=news.image_urls)
     except Exception:
         logger.exception(
             "[Stage: media_gen] Failed to generate media for %r; skipping item.",

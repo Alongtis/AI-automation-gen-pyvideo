@@ -24,7 +24,7 @@ export const MushroomMascot: React.FC<MushroomMascotProps> = ({
   isSpeaking = false,
   volume = 0,
   visible = true,
-  size = 260,
+  size = 256,
 }) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
@@ -38,77 +38,90 @@ export const MushroomMascot: React.FC<MushroomMascotProps> = ({
   const enter = spring({
     frame,
     fps,
-    config: {damping: 14, stiffness: 150},
+    config: {damping: 16, stiffness: 130},
   });
 
-  // Gentle idle breathing cycle
-  const breathPhase = (frame / Math.max(1, fps)) * Math.PI * 1.4;
-  const breathY = Math.sin(breathPhase) * 5;
-  const breathScaleY = 1 + Math.sin(breathPhase) * 0.022;
-  const breathScaleX = 1 - Math.sin(breathPhase) * 0.012;
+  // Smooth idle breathing cycle
+  const breathPhase = (frame / Math.max(1, fps)) * Math.PI * 1.2;
+  const breathY = Math.sin(breathPhase) * 4;
+  const breathScaleY = 1 + Math.sin(breathPhase) * 0.018;
+  const breathScaleX = 1 - Math.sin(breathPhase) * 0.01;
 
-  // Audio-reactive bounce and subtle head tilt
-  const activeVolume = isSpeaking ? Math.max(0.18, clampedVolume) : clampedVolume * 0.25;
-  const bounceY = -activeVolume * 16;
-  const bounceScale = 1 + activeVolume * 0.07;
+  // Smooth, natural VTuber-style speech bounce & squash-and-stretch (no jarring pose flicker)
+  const speechWave = isSpeaking
+    ? 0.5 + 0.5 * Math.sin((frame / Math.max(1, fps)) * Math.PI * 5.2)
+    : 0;
+  const activeEnergy = isSpeaking ? clampedVolume * (0.65 + 0.35 * speechWave) : 0;
+
+  const bounceY = -activeEnergy * 11;
+  const squashY = 1 + activeEnergy * 0.045;
+  const squashX = 1 - activeEnergy * 0.022;
   const tiltDeg = isSpeaking
-    ? Math.sin(frame * 0.45) * (2.8 * activeVolume)
-    : Math.sin(breathPhase * 0.5) * 1.2;
+    ? Math.sin((frame / Math.max(1, fps)) * Math.PI * 2.1) * (1.8 * Math.max(0.35, clampedVolume))
+    : Math.sin(breathPhase * 0.5) * 0.9;
 
-  // Mouth / expression sprite switching
-  const mouthToggle = Math.floor(frame / 4) % 2 === 0;
-  let spriteSrc: string = SPRITES.idle;
-
-  if (mood === 'excited') {
-    spriteSrc =
-      isSpeaking && clampedVolume > 0.35 && Math.floor(frame / 4) % 3 === 1
-        ? SPRITES.speaking
-        : SPRITES.excited;
-  } else if (mood === 'surprised') {
-    spriteSrc =
-      isSpeaking && clampedVolume > 0.35 && Math.floor(frame / 4) % 3 === 1
-        ? SPRITES.speaking
-        : SPRITES.surprised;
-  } else if (isSpeaking && clampedVolume > 0.08) {
-    spriteSrc = mouthToggle ? SPRITES.speaking : SPRITES.idle;
-  }
-
-  const enterY = interpolate(enter, [0, 1], [64, 0]);
-  const enterScale = interpolate(enter, [0, 1], [0.78, 1]);
-  const glowColor =
+  // Hold the active mood/speaking sprite smoothly during speech and crossfade gently with idle
+  const activeSprite =
     mood === 'excited'
-      ? THEME_COLORS.primary
+      ? SPRITES.excited
       : mood === 'surprised'
-        ? THEME_COLORS.accent
-        : THEME_COLORS.accent;
+        ? SPRITES.surprised
+        : SPRITES.speaking;
+
+  const showActivePose = mood !== 'normal' || isSpeaking;
+  const activeOpacity = showActivePose
+    ? interpolate(enter, [0, 1], [0.6, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'})
+    : 0;
+  const idleOpacity = 1 - activeOpacity;
+
+  const enterY = interpolate(enter, [0, 1], [54, 0]);
+  const enterScale = interpolate(enter, [0, 1], [0.84, 1]);
+  const glowColor = mood === 'excited' ? THEME_COLORS.primary : THEME_COLORS.accent;
+  const filterShadow = `drop-shadow(0 12px 24px rgba(11, 22, 38, 0.72)) drop-shadow(0 0 ${isSpeaking ? 14 : 7}px ${glowColor}4D)`;
 
   return (
     <div
       style={{
         position: 'absolute',
-        right: 36,
-        bottom: 268,
+        right: 32,
+        bottom: 264,
         width: size,
         height: size,
-        display: 'flex',
-        alignItems: 'flex-end',
-        justifyContent: 'center',
         pointerEvents: 'none',
         zIndex: 20,
         opacity: enter,
-        transform: `translateY(${enterY + breathY + bounceY}px) scale(${enterScale * bounceScale * breathScaleX}, ${enterScale * bounceScale * breathScaleY}) rotate(${tiltDeg}deg)`,
+        transform: `translateY(${enterY + breathY + bounceY}px) scale(${enterScale * breathScaleX * squashX}, ${enterScale * breathScaleY * squashY}) rotate(${tiltDeg}deg)`,
         transformOrigin: 'center bottom',
       }}
     >
-      <Img
-        src={spriteSrc}
-        style={{
-          width: '100%',
-          height: '100%',
-          objectFit: 'contain',
-          filter: `drop-shadow(0 12px 24px rgba(11, 22, 38, 0.72)) drop-shadow(0 0 ${isSpeaking ? 16 : 8}px ${glowColor}55)`,
-        }}
-      />
+      {idleOpacity > 0.01 ? (
+        <Img
+          src={SPRITES.idle}
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            objectFit: 'contain',
+            opacity: idleOpacity,
+            filter: filterShadow,
+          }}
+        />
+      ) : null}
+      {activeOpacity > 0.01 ? (
+        <Img
+          src={activeSprite}
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            objectFit: 'contain',
+            opacity: activeOpacity,
+            filter: filterShadow,
+          }}
+        />
+      ) : null}
     </div>
   );
 };

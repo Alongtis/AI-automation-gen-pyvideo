@@ -23,6 +23,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
 
+import requests
+
 from src.config import AppConfig
 from src.scripter import VideoScript
 from src.video_provider import VideoRenderError, render_video
@@ -124,11 +126,72 @@ def _write_dry_run_wav(target_path: Path, duration_sec: float = 2.6, freq_hz: fl
     return target_path
 
 
+_NEWS_IMAGE_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/124.0.0.0 Safari/537.36"
+)
+_IMAGE_SCENE_PREFERENCE = frozenset({"hero_chips", "quote_card", "numbered_list", "checklist"})
+
+
+def _download_news_image(
+    url: str,
+    target_stem_path: Path,
+    timeout_sec: int = 12,
+) -> Optional[Path]:
+    """Download a real image from a news article and verify it is a valid non-tiny image."""
+    if not url or not url.startswith(("http://", "https://")):
+        return None
+    try:
+        resp = requests.get(
+            url,
+            headers={
+                "User-Agent": _NEWS_IMAGE_USER_AGENT,
+                "Accept": "image/avif,image/webp,image/png,image/jpeg,*/*;q=0.8",
+            },
+            timeout=timeout_sec,
+            allow_redirects=True,
+        )
+        resp.raise_for_status()
+    except requests.RequestException as exc:
+        logger.info("Skipping news image %s (%s).", url, exc)
+        return None
+
+    content_type = (resp.headers.get("Content-Type") or "").lower().split(";")[0].strip()
+    ext_map = {
+        "image/jpeg": ".jpg",
+        "image/jpg": ".jpg",
+        "image/png": ".png",
+        "image/webp": ".webp",
+    }
+    ext = ext_map.get(content_type)
+    if not ext:
+        lower_url = url.lower().split("?")[0]
+        for candidate in (".jpg", ".jpeg", ".png", ".webp"):
+            if lower_url.endswith(candidate):
+                ext = ".jpg" if candidate == ".jpeg" else candidate
+                break
+    if not ext:
+        logger.info("Skipping non-raster news image %s (Content-Type=%r).", url, content_type)
+        return None
+
+    raw = resp.content or b""
+    if len(raw) < 4096 or len(raw) > 12_000_000:
+        logger.info("Skipping news image %s (unexpected size=%d bytes).", url, len(raw))
+        return None
+
+    out_path = target_stem_path.with_suffix(ext)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_bytes(raw)
+    return out_path
+
+
 def generate_media(
     script: VideoScript,
     config: AppConfig,
     timestamp: Optional[str] = None,
     dry_run: bool = False,
+    news_image_urls: tuple[str, ...] = (),
 ) -> GeneratedMedia:
     """Generate per-scene TTS audio, optional visuals, `props.json`, and render final MP4."""
     config.output_dir.mkdir(parents=True, exist_ok=True)
@@ -147,6 +210,27 @@ def generate_media(
     total_scene_sec = 0.0
 
     try:
+        downloaded_news_images: list[str] = []
+        if not dry_run and news_image_urls:
+            for img_idx, url in enumerate(news_image_urls, start=1):
+                if len(downloaded_news_images) >= 3:
+                    break
+                saved_news_img = _download_news_image(
+                    url,
+                    job_dir / f"news_img_{img_idx}",
+                    timeout_sec=max(10, config.http_timeout_sec),
+                )
+                if saved_news_img and saved_news_img.exists():
+                    staged_files[saved_news_img.name] = saved_news_img
+                    downloaded_news_images.append(f"media/{ts}/{saved_news_img.name}")
+            if downloaded_news_images:
+                logger.info(
+                    "Downloaded %d real news image(s) for storyboard visuals.",
+                    len(downloaded_news_images),
+                )
+
+        news_img_cursor = 0
+
         for idx, scene in enumerate(script.scenes, start=1):
             if dry_run:
                 audio_filename = f"scene_{idx}.wav"
@@ -175,8 +259,17 @@ def generate_media(
             total_scene_sec += scene_frames / float(fps)
 
             image_rel_path: Optional[str] = None
+            if downloaded_news_images and scene.type in _IMAGE_SCENE_PREFERENCE:
+                if news_img_cursor < len(downloaded_news_images):
+                    image_rel_path = downloaded_news_images[news_img_cursor]
+                    news_img_cursor += 1
+                elif scene.type == "quote_card":
+                    # Reuse cover image on closing takeaway card if only 1 news photo was found
+                    image_rel_path = downloaded_news_images[0]
+
             if (
-                not dry_run
+                image_rel_path is None
+                and not dry_run
                 and scene.image_prompt
                 and config.image_provider == "siliconflow"
                 and config.image_api_key

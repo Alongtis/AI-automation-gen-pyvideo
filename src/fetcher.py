@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urljoin, urlparse
 
 import feedparser
 import requests
@@ -47,6 +48,135 @@ class NewsItem:
     summary: str
     content: str
     used_full_text: bool
+    image_urls: tuple[str, ...] = ()
+
+
+_IGNORED_IMAGE_PATTERNS = (
+    "favicon",
+    "sprite",
+    "spacer",
+    "pixel",
+    "1x1",
+    "avatar",
+    "badge",
+    "emoji",
+    "doubleclick",
+    "google-analytics",
+    "googlesyndication",
+    "gstatic.com/images/branding",
+)
+
+
+def _is_valid_news_image_url(url: str) -> bool:
+    """Filter out non-HTTP URLs, SVGs, icons, and tracking pixels."""
+    clean = (url or "").strip()
+    if not clean or clean.startswith("data:"):
+        return False
+    parsed = urlparse(clean)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return False
+    lower = clean.lower()
+    path_lower = parsed.path.lower()
+    if path_lower.endswith((".svg", ".ico", ".gif")):
+        return False
+    if any(token in lower for token in _IGNORED_IMAGE_PATTERNS):
+        return False
+    return True
+
+
+def _parse_int_attr(value: Any) -> int:
+    try:
+        return int(str(value).strip().rstrip("px"))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _extract_images_from_soup(
+    soup: BeautifulSoup,
+    base_url: str,
+    limit: int = 4,
+) -> list[str]:
+    """Extract main cover and article images from parsed HTML (og:image first)."""
+    candidates: list[str] = []
+    seen: set[str] = set()
+
+    def _add(raw_url: str) -> None:
+        if len(candidates) >= limit:
+            return
+        resolved = urljoin(base_url, (raw_url or "").strip())
+        if _is_valid_news_image_url(resolved) and resolved not in seen:
+            seen.add(resolved)
+            candidates.append(resolved)
+
+    # 1. Social / OpenGraph cover image meta tags
+    meta_selectors = (
+        ("meta", {"property": "og:image:secure_url"}),
+        ("meta", {"property": "og:image"}),
+        ("meta", {"name": "twitter:image"}),
+        ("meta", {"name": "twitter:image:src"}),
+    )
+    for tag_name, attrs in meta_selectors:
+        for meta in soup.find_all(tag_name, attrs=attrs):
+            content = meta.get("content")
+            if isinstance(content, str):
+                _add(content)
+
+    # 2. Content images inside <article> or <main>
+    container = soup.find("article") or soup.find("main") or soup.body or soup
+    for img in container.find_all("img"):
+        if len(candidates) >= limit:
+            break
+        width = _parse_int_attr(img.get("width"))
+        height = _parse_int_attr(img.get("height"))
+        if (width and width < 180) or (height and height < 120):
+            continue
+        raw_src = (
+            img.get("data-src")
+            or img.get("data-original")
+            or img.get("data-lazy-src")
+            or img.get("src")
+            or ""
+        )
+        if isinstance(raw_src, str):
+            _add(raw_src)
+
+    return candidates
+
+
+def _extract_rss_images(entry: Any, raw_summary: str, limit: int = 4) -> list[str]:
+    """Extract fallback image URLs from RSS media tags, enclosures, or summary HTML."""
+    candidates: list[str] = []
+    seen: set[str] = set()
+
+    def _add(raw_url: str) -> None:
+        if len(candidates) >= limit:
+            return
+        clean = (raw_url or "").strip()
+        if _is_valid_news_image_url(clean) and clean not in seen:
+            seen.add(clean)
+            candidates.append(clean)
+
+    for key in ("media_content", "media_thumbnail", "enclosures", "links"):
+        items = entry.get(key) if hasattr(entry, "get") else None
+        if isinstance(items, list):
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                mime = str(item.get("type") or "").lower()
+                if key in ("enclosures", "links") and mime and not mime.startswith("image/"):
+                    continue
+                url = item.get("url") or item.get("href")
+                if isinstance(url, str):
+                    _add(url)
+
+    if raw_summary and "<img" in raw_summary.lower():
+        summary_soup = _make_soup(raw_summary)
+        for img in summary_soup.find_all("img"):
+            src = img.get("src")
+            if isinstance(src, str):
+                _add(src)
+
+    return candidates
 
 
 def _make_soup(html: str) -> BeautifulSoup:
@@ -175,14 +305,16 @@ def mark_news_seen(
     )
 
 
-def scrape_article_text(url: str, timeout_sec: int) -> str:
-    """Attempt to download and extract readable article body text from `url`.
+def scrape_article_content_and_images(
+    url: str,
+    timeout_sec: int,
+) -> tuple[str, list[str]]:
+    """Download `url` and extract both readable article body text and image URLs.
 
-    Returns empty string on any network error, non-HTML response, or insufficient text,
-    allowing the caller to fall back cleanly to the RSS summary.
+    Returns `("", [])` on network error or non-HTML response so callers can fall back cleanly.
     """
     if not url:
-        return ""
+        return "", []
 
     try:
         response = requests.get(
@@ -194,14 +326,17 @@ def scrape_article_text(url: str, timeout_sec: int) -> str:
         response.raise_for_status()
     except requests.RequestException as exc:
         logger.info("Full-text scrape skipped for %s (%s); using RSS summary.", url, exc)
-        return ""
+        return "", []
 
     content_type = response.headers.get("Content-Type", "").lower()
     if content_type and "html" not in content_type and "xml" not in content_type:
         logger.info("Non-HTML content-type (%s) at %s; using RSS summary.", content_type, url)
-        return ""
+        return "", []
 
     soup = _make_soup(response.text)
+    final_url = str(getattr(response, "url", "") or url)
+    images = _extract_images_from_soup(soup, final_url, limit=4)
+
     for noise in soup(
         ["script", "style", "noscript", "nav", "header", "footer", "aside", "form", "svg"]
     ):
@@ -221,10 +356,16 @@ def scrape_article_text(url: str, timeout_sec: int) -> str:
             len(joined),
             url,
         )
-        return ""
+        return "", images
 
     # Cap article body length to avoid blowing up LLM token budgets on giant pages
-    return joined[:8000]
+    return joined[:8000], images
+
+
+def scrape_article_text(url: str, timeout_sec: int) -> str:
+    """Attempt to download and extract readable article body text from `url`."""
+    text, _ = scrape_article_content_and_images(url, timeout_sec=timeout_sec)
+    return text
 
 
 def _fetch_raw_feed(rss_url: str, timeout_sec: int) -> feedparser.FeedParserDict:
@@ -276,13 +417,23 @@ def fetch_unseen_news(config: AppConfig) -> list[NewsItem]:
         summary = _clean_html_to_text(raw_summary)
         published = str(entry.get("published") or entry.get("updated") or "").strip()
 
-        scraped_body = scrape_article_text(link, timeout_sec=config.http_timeout_sec)
+        scraped_body, article_images = scrape_article_content_and_images(
+            link, timeout_sec=config.http_timeout_sec
+        )
         if scraped_body:
             content = scraped_body
             used_full_text = True
         else:
             content = summary or title
             used_full_text = False
+
+        rss_images = _extract_rss_images(entry, raw_summary, limit=4)
+        merged_images: list[str] = []
+        for img_url in (*article_images, *rss_images):
+            if img_url not in merged_images:
+                merged_images.append(img_url)
+            if len(merged_images) >= 4:
+                break
 
         batch_keys.add(raw_id)
         if link:
@@ -297,13 +448,15 @@ def fetch_unseen_news(config: AppConfig) -> list[NewsItem]:
                 summary=summary,
                 content=content,
                 used_full_text=used_full_text,
+                image_urls=tuple(merged_images),
             )
         )
         logger.info(
-            "Selected unseen news [%d/%d] (full_text=%s): %s",
+            "Selected unseen news [%d/%d] (full_text=%s, images=%d): %s",
             len(selected),
             config.max_news_per_run,
             used_full_text,
+            len(merged_images),
             title,
         )
 

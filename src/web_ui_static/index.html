@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>News Video Bot — Control & .env Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #070d19;
+      --panel: #0f172a;
+      --panel-2: #16223a;
+      --border: rgba(148, 163, 184, 0.18);
+      --accent: #00e5ff;
+      --accent-2: #6366f1;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Noto Sans Thai", system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top right, #132544 0%, var(--bg) 52%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(12px);
+      background: rgba(7, 13, 25, 0.85);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 14px var(--accent);
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+    }
+    .badges {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 12px;
+    }
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .badge.ok { color: var(--ok); border-color: rgba(34, 197, 94, 0.4); }
+    .badge.warn { color: var(--warn); border-color: rgba(245, 158, 11, 0.4); }
+
+    .layout {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 20px 24px 48px;
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 1080px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.35);
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+    }
+    .tab-btn {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 13px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { color: var(--text); border-color: rgba(0, 229, 255, 0.4); }
+    .tab-btn.active {
+      background: rgba(0, 229, 255, 0.14);
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+    .section-desc {
+      margin: 0 0 16px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .field-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    @media (max-width: 680px) {
+      .field-grid { grid-template-columns: 1fr; }
+    }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field.full { grid-column: 1 / -1; }
+    .field label {
+      font-size: 13px;
+      font-weight: 600;
+      color: #cbd5e1;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .env-key {
+      font-family: Consolas, monospace;
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 400;
+    }
+    input, select, textarea {
+      width: 100%;
+      background: #09101f;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--accent);
+    }
+    textarea {
+      min-height: 86px;
+      resize: vertical;
+      line-height: 1.45;
+    }
+    .secret-wrap {
+      display: flex;
+      gap: 6px;
+    }
+    .icon-btn {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 10px;
+      padding: 0 12px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .icon-btn:hover { color: var(--text); }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+    .btn {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: linear-gradient(135deg, var(--accent), #38bdf8); color: #04121f; }
+    .btn-secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-success { background: #10b981; color: #031f14; }
+    .btn-danger { background: #ef4444; color: #fff; }
+
+    .status-banner {
+      margin-top: 12px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      display: none;
+      white-space: pre-wrap;
+    }
+    .status-banner.show { display: block; }
+    .status-banner.ok { background: rgba(34, 197, 94, 0.14); border: 1px solid rgba(34, 197, 94, 0.45); color: #86efac; }
+    .status-banner.err { background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.45); color: #fca5a5; }
+
+    .right-col { display: flex; flex-direction: column; gap: 20px; }
+    .run-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .run-row select { width: auto; min-width: 170px; }
+    .log-box {
+      background: #040812;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      height: 290px;
+      overflow-y: auto;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 12px;
+      line-height: 1.5;
+      color: #cbd5e1;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .video-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 180px;
+      overflow-y: auto;
+      margin-bottom: 12px;
+    }
+    .video-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #09101f;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .video-item:hover, .video-item.active { border-color: var(--accent); }
+    .video-meta { color: var(--muted); font-size: 12px; }
+    video {
+      width: 100%;
+      max-height: 520px;
+      border-radius: 12px;
+      background: #000;
+      border: 1px solid var(--border);
+    }
+    h2 {
+      margin: 0 0 12px;
+      font-size: 16px;
+      font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <h1>News Video Bot — .env & Remotion Control Studio</h1>
+    </div>
+    <div class="badges" id="envBadges"></div>
+  </header>
+
+  <main class="layout">
+    <!-- Left: .env Settings Editor -->
+    <section class="card">
+      <div class="tabs" id="tabs"></div>
+      <p class="section-desc" id="sectionDesc"></p>
+      <div class="field-grid" id="fieldGrid"></div>
+
+      <div class="actions">
+        <button class="btn btn-primary" id="saveBtn">💾 บันทึก .env</button>
+        <button class="btn btn-secondary" id="validateBtn">✅ ตรวจสอบความถูกต้อง</button>
+        <button class="btn btn-secondary" id="reloadBtn">🔄 โหลดค่าใหม่</button>
+      </div>
+      <div class="status-banner" id="configBanner"></div>
+    </section>
+
+    <!-- Right: Pipeline Runner & Video Preview -->
+    <div class="right-col">
+      <section class="card">
+        <h2>
+          <span>⚡ สั่งรัน Pipeline</span>
+          <span class="badge" id="jobStatusBadge">idle</span>
+        </h2>
+        <div class="run-row">
+          <select id="runtimeSelect" title="โหมดการรัน">
+            <option value="local">Docker Container (ภายใน Container)</option>
+            <option value="docker">Docker Compose (จาก Host)</option>
+          </select>
+          <button class="btn btn-primary" id="dryRunBtn">🧪 รัน --dry-run</button>
+          <button class="btn btn-success" id="runOnceBtn">▶️ รันจริง --once</button>
+          <button class="btn btn-danger" id="stopBtn" disabled>⏹️ หยุด</button>
+        </div>
+        <div class="log-box" id="logBox">พร้อมทำงาน — กด "รัน --dry-run" เพื่อทดสอบเรนเดอร์ Remotion 6 ฉากได้ทันที</div>
+      </section>
+
+      <section class="card">
+        <h2>
+          <span>🎞️ พรีวิววิดีโอล่าสุด (output/)</span>
+          <button class="icon-btn" id="refreshVideosBtn">🔄 รีเฟรช</button>
+        </h2>
+        <div class="video-list" id="videoList"></div>
+        <video id="videoPlayer" controls playsinline></video>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    let schema = [];
+    let values = {};
+    let activeTab = 'news';
+    let selectedVideo = null;
+
+    const tabsEl = document.getElementById('tabs');
+    const descEl = document.getElementById('sectionDesc');
+    const gridEl = document.getElementById('fieldGrid');
+    const bannerEl = document.getElementById('configBanner');
+    const badgesEl = document.getElementById('envBadges');
+    const logBoxEl = document.getElementById('logBox');
+    const jobStatusBadge = document.getElementById('jobStatusBadge');
+    const stopBtn = document.getElementById('stopBtn');
+    const dryRunBtn = document.getElementById('dryRunBtn');
+    const runOnceBtn = document.getElementById('runOnceBtn');
+    const videoListEl = document.getElementById('videoList');
+    const videoPlayer = document.getElementById('videoPlayer');
+
+    function showBanner(msg, ok = true) {
+      bannerEl.textContent = msg;
+      bannerEl.className = `status-banner show ${ok ? 'ok' : 'err'}`;
+    }
+
+    function renderTabs() {
+      tabsEl.innerHTML = '';
+      for (const sec of schema) {
+        const btn = document.createElement('button');
+        btn.className = `tab-btn ${sec.id === activeTab ? 'active' : ''}`;
+        btn.textContent = `${sec.icon} ${sec.title}`;
+        btn.onclick = () => {
+          activeTab = sec.id;
+          renderTabs();
+          renderFields();
+        };
+        tabsEl.appendChild(btn);
+      }
+    }
+
+    function renderFields() {
+      const sec = schema.find(s => s.id === activeTab);
+      if (!sec) return;
+      descEl.textContent = sec.description || '';
+      gridEl.innerHTML = '';
+
+      for (const f of sec.fields) {
+        const wrap = document.createElement('div');
+        const isFull = f.type === 'textarea' || f.key.endsWith('_URL') || f.key.endsWith('_TOKEN');
+        wrap.className = `field ${isFull ? 'full' : ''}`;
+
+        const label = document.createElement('label');
+        label.innerHTML = `<span>${f.label}</span><span class="env-key">${f.key}</span>`;
+        wrap.appendChild(label);
+
+        const currentVal = values[f.key] ?? '';
+
+        if (f.type === 'select') {
+          const sel = document.createElement('select');
+          for (const opt of f.options || []) {
+            const o = document.createElement('option');
+            o.value = opt;
+            o.textContent = opt;
+            if (String(currentVal).toLowerCase() === opt.toLowerCase()) o.selected = true;
+            sel.appendChild(o);
+          }
+          sel.onchange = e => { values[f.key] = e.target.value; };
+          wrap.appendChild(sel);
+        } else if (f.type === 'textarea') {
+          const ta = document.createElement('textarea');
+          ta.value = currentVal;
+          ta.oninput = e => { values[f.key] = e.target.value; };
+          wrap.appendChild(ta);
+        } else if (f.type === 'secret') {
+          const sw = document.createElement('div');
+          sw.className = 'secret-wrap';
+          const inp = document.createElement('input');
+          inp.type = 'password';
+          inp.value = currentVal;
+          inp.autocomplete = 'off';
+          inp.placeholder = '••••••••';
+          inp.oninput = e => { values[f.key] = e.target.value; };
+          const toggle = document.createElement('button');
+          toggle.type = 'button';
+          toggle.className = 'icon-btn';
+          toggle.textContent = '👁️';
+          toggle.onclick = () => {
+            inp.type = inp.type === 'password' ? 'text' : 'password';
+          };
+          sw.appendChild(inp);
+          sw.appendChild(toggle);
+          wrap.appendChild(sw);
+        } else {
+          const inp = document.createElement('input');
+          inp.type = f.type === 'number' ? 'number' : 'text';
+          inp.value = currentVal;
+          if (f.placeholder) inp.placeholder = f.placeholder;
+          inp.oninput = e => { values[f.key] = e.target.value; };
+          wrap.appendChild(inp);
+        }
+
+        gridEl.appendChild(wrap);
+      }
+    }
+
+    async function loadConfig() {
+      const res = await fetch('/api/config');
+      const data = await res.json();
+      schema = data.schema;
+      values = data.values;
+
+      const dockerLabel = data.in_docker
+        ? 'รันอยู่ใน Container'
+        : (data.docker_available ? 'พร้อม' : 'ไม่พบ');
+      badgesEl.innerHTML = `
+        <span class="badge ${data.env_exists ? 'ok' : 'warn'}">.env: ${data.env_exists ? 'พบไฟล์' : 'ยังไม่สร้าง'}</span>
+        <span class="badge ${data.node_available ? 'ok' : 'warn'}">Node.js: ${data.node_available ? 'พร้อม' : 'ไม่พบ'}</span>
+        <span class="badge ${data.remotion_ready ? 'ok' : 'warn'}">Remotion: ${data.remotion_ready ? 'ติดตั้งแล้ว' : 'ยังไม่ install'}</span>
+        <span class="badge ${data.docker_available ? 'ok' : 'warn'}">Docker: ${dockerLabel}</span>
+      `;
+      const runtimeSel = document.getElementById('runtimeSelect');
+      if (data.in_docker && runtimeSel) {
+        runtimeSel.innerHTML = '<option value="local">Docker Container (พร้อมใช้งาน)</option>';
+      }
+      renderTabs();
+      renderFields();
+    }
+
+    async function saveConfig() {
+      const res = await fetch('/api/config', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({values}),
+      });
+      const data = await res.json();
+      showBanner(data.ok ? data.message : (data.error || 'บันทึกไม่สำเร็จ'), data.ok);
+    }
+
+    async function validateConfig() {
+      const res = await fetch('/api/validate', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({values, dry_run: false}),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        showBanner('✅ การตั้งค่า .env ถูกต้องครบถ้วน พร้อมรันจริง!', true);
+      } else {
+        showBanner('⚠️ พบค่าที่ยังไม่ครบ/ไม่ถูกต้อง:\n' + (data.errors || []).join('\n'), false);
+      }
+    }
+
+    async function startJob(action) {
+      await saveConfig();
+      const runtime = document.getElementById('runtimeSelect').value;
+      const res = await fetch('/api/run', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({action, runtime}),
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        showBanner(data.message || 'เริ่มงานไม่สำเร็จ', false);
+      }
+      pollJob();
+    }
+
+    async function stopJob() {
+      await fetch('/api/stop', {method: 'POST'});
+      pollJob();
+    }
+
+    async function pollJob() {
+      const res = await fetch('/api/job');
+      const job = await res.json();
+      jobStatusBadge.textContent = job.mode ? `${job.status} • ${job.mode}` : job.status;
+      jobStatusBadge.className = `badge ${job.status === 'succeeded' ? 'ok' : job.status === 'failed' ? 'warn' : ''}`;
+      stopBtn.disabled = !job.running;
+      dryRunBtn.disabled = job.running;
+      runOnceBtn.disabled = job.running;
+      if (job.logs && job.logs.length > 0) {
+        logBoxEl.textContent = job.logs.join('\n');
+        logBoxEl.scrollTop = logBoxEl.scrollHeight;
+      }
+      if (!job.running && job.status === 'succeeded') {
+        loadVideos();
+      }
+    }
+
+    async function loadVideos() {
+      const res = await fetch('/api/videos');
+      const data = await res.json();
+      const vids = data.videos || [];
+      videoListEl.innerHTML = '';
+      if (vids.length === 0) {
+        videoListEl.innerHTML = '<div class="video-meta">ยังไม่มีไฟล์วิดีโอในโฟลเดอร์ output/</div>';
+        return;
+      }
+      for (const v of vids) {
+        const div = document.createElement('div');
+        div.className = `video-item ${selectedVideo === v.name ? 'active' : ''}`;
+        div.innerHTML = `<span>🎬 ${v.name}</span><span class="video-meta">${v.size_mb} MB • ${v.modified}</span>`;
+        div.onclick = () => {
+          selectedVideo = v.name;
+          videoPlayer.src = v.url + '?t=' + Date.now();
+          loadVideos();
+        };
+        videoListEl.appendChild(div);
+      }
+      if (!selectedVideo && vids.length > 0) {
+        selectedVideo = vids[0].name;
+        videoPlayer.src = vids[0].url;
+      }
+    }
+
+    document.getElementById('saveBtn').onclick = saveConfig;
+    document.getElementById('validateBtn').onclick = validateConfig;
+    document.getElementById('reloadBtn').onclick = loadConfig;
+    dryRunBtn.onclick = () => startJob('dry-run');
+    runOnceBtn.onclick = () => startJob('once');
+    stopBtn.onclick = stopJob;
+    document.getElementById('refreshVideosBtn').onclick = loadVideos;
+
+    loadConfig();
+    loadVideos();
+    setInterval(pollJob, 2000);
+  </script>
+</body>
+</html>

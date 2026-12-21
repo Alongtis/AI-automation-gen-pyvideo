@@ -1,0 +1,132 @@
+"""Unit tests for the separated 4-agent pipeline, dynamic storyboard validation,
+pluggable Remotion/AI video registry, and Web UI `.env` helpers (zero network calls).
+"""
+
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from src.config import ConfigError, load_config
+from src.main import build_dry_run_script
+from src.scripter import (
+    ALLOWLISTED_SCENE_TYPES,
+    ALLOWLISTED_THEMES,
+    validate_and_build_script,
+)
+from src.video_provider import VIDEO_PROVIDER_REGISTRY, render_video
+from src.web_ui import parse_env_file, save_env_file
+
+
+def _base_env() -> dict[str, str]:
+    return {
+        "NEWS_RSS_URL": "https://example.com/rss",
+        "RUN_INTERVAL_MINUTES": "120",
+        "MAX_NEWS_PER_RUN": "1",
+        "MAX_SEEN_HISTORY": "500",
+        "LLM_BASE_URL": "https://api.deepseek.com/v1",
+        "LLM_API_KEY": "llm-key",
+        "LLM_MODEL": "deepseek-chat",
+        "TTS_PROVIDER": "openai_compatible",
+        "TTS_BASE_URL": "https://tts.example.com/v1",
+        "TTS_API_KEY": "tts-key",
+        "TTS_MODEL": "tts-model",
+        "TTS_VOICE": "thai-voice",
+        "IMAGE_PROVIDER": "none",
+        "VIDEO_PROVIDER": "remotion",
+        "VIDEO_RESOLUTION": "1080x1920",
+        "VIDEO_FPS": "30",
+        "REQUIRE_APPROVAL": "true",
+        "DISCORD_WEBHOOK_URL": "https://discord.com/api/webhooks/123/abc",
+    }
+
+
+class TestSeparatedConfig(unittest.TestCase):
+    def test_valid_config_loads_and_parses_dimensions(self) -> None:
+        cfg = load_config(environ=_base_env(), ensure_dirs=False, dry_run=False)
+        self.assertEqual(cfg.video_provider, "remotion")
+        self.assertEqual(cfg.video_dimensions, (1080, 1920))
+        self.assertEqual(cfg.video_fps, 30)
+
+    def test_tts_never_falls_back_to_llm_credentials(self) -> None:
+        env = _base_env()
+        env["TTS_API_KEY"] = ""
+        with self.assertRaises(ConfigError) as ctx:
+            load_config(environ=env, ensure_dirs=False, dry_run=False)
+        self.assertIn("TTS_API_KEY", str(ctx.exception))
+
+    def test_dry_run_skips_api_keys(self) -> None:
+        cfg = load_config(environ={}, ensure_dirs=False, dry_run=True)
+        self.assertEqual(cfg.video_provider, "remotion")
+        self.assertEqual(cfg.video_dimensions, (1080, 1920))
+
+
+class TestDynamicStoryboardValidation(unittest.TestCase):
+    def test_consecutive_duplicate_and_invalid_scene_types_are_fixed(self) -> None:
+        payload = {
+            "theme": "unknown_theme",
+            "badge": "NEWS",
+            "headline": "ทดสอบหัวข้อข่าว AI",
+            "scenes": [
+                {"type": "hero_chips", "narration": "ฉากหนึ่ง", "data": {"headline": "หัวข้อ"}},
+                {"type": "hero_chips", "narration": "ฉากสองซ้ำชนิด", "data": {}},
+                {"type": "invalid_widget", "narration": "ฉากสามชนิดผิด", "data": {}},
+                {"type": "quote_card", "narration": "ฉากสี่สรุป", "data": {"quote": "สรุปดีมาก"}},
+            ],
+            "outro": {"title": "ติดตามเลย", "cta": "กดซับ"},
+        }
+        script = validate_and_build_script(payload)
+        self.assertIn(script.theme, ALLOWLISTED_THEMES)
+        self.assertEqual(len(script.scenes), 4)
+        for i, scene in enumerate(script.scenes):
+            self.assertIn(scene.type, ALLOWLISTED_SCENE_TYPES)
+            if i > 0:
+                self.assertNotEqual(scene.type, script.scenes[i - 1].type)
+
+    def test_dry_run_script_covers_all_six_scene_types(self) -> None:
+        script = build_dry_run_script()
+        types = [s.type for s in script.scenes]
+        self.assertEqual(set(types), set(ALLOWLISTED_SCENE_TYPES))
+        for i in range(1, len(types)):
+            self.assertNotEqual(types[i], types[i - 1])
+
+
+class TestPluggableVideoAdapter(unittest.TestCase):
+    def test_future_ai_video_provider_raises_helpful_not_implemented(self) -> None:
+        env = _base_env()
+        env["VIDEO_PROVIDER"] = "kling"
+        cfg = load_config(environ=env, ensure_dirs=False, dry_run=True)
+        self.assertIn("remotion", VIDEO_PROVIDER_REGISTRY)
+        self.assertIn("kling", VIDEO_PROVIDER_REGISTRY)
+        with self.assertRaises(NotImplementedError) as ctx:
+            render_video(
+                props={},
+                output_path=Path("out.mp4"),
+                work_dir=Path("."),
+                config=cfg,
+                job_id="test",
+            )
+        self.assertIn("VIDEO_PROVIDER=kling", str(ctx.exception))
+
+
+class TestWebUIEnvHelpers(unittest.TestCase):
+    def test_save_and_parse_env_roundtrip_with_multiline_prompt(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            env_path = Path(tmp) / ".env"
+            save_env_file(
+                {
+                    "LLM_MODEL": "deepseek-chat",
+                    "LLM_USER_PROMPT_TEMPLATE": "Line 1\nLine 2: {news_content}",
+                    "TTS_PROVIDER": "openai_compatible",
+                },
+                target_path=env_path,
+            )
+            parsed = parse_env_file(env_path)
+            self.assertEqual(parsed["LLM_MODEL"], "deepseek-chat")
+            self.assertEqual(parsed["LLM_USER_PROMPT_TEMPLATE"], "Line 1\nLine 2: {news_content}")
+            self.assertEqual(parsed["TTS_PROVIDER"], "openai_compatible")
+
+
+if __name__ == "__main__":
+    unittest.main()

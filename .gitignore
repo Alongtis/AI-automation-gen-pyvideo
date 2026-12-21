@@ -1,0 +1,37 @@
+# Secrets & Environment Variables
+.env
+.env.*
+!.env.example
+
+# Persistent Data & Generated Media (Docker Volumes)
+data/
+output/
+
+# Node / Remotion
+node_modules/
+remotion/node_modules/
+remotion/out/
+remotion/build/
+remotion/public/media/
+*.tsbuildinfo
+
+# Python Bytecode & Virtual Environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# Logs & Temp Renders
+*.log
+logs/
+tmp/
+*.tmp
+
+# OS & IDE Artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

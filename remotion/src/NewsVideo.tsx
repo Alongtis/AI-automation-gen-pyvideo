@@ -1,0 +1,186 @@
+import React from 'react';
+import {AbsoluteFill, Audio, Series, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
+import {AmbientBackground} from './components/AmbientBackground';
+import {IntroCard, OutroCard} from './components/IntroOutro';
+import {
+  ChecklistScene,
+  HeroChipsScene,
+  NumberedListScene,
+  QuoteCardScene,
+  StatBarsScene,
+  VsCompareScene,
+} from './components/Scenes';
+import {SubtitleBar} from './components/SubtitleBar';
+import {FONT_FAMILY, getTheme} from './themes';
+import type {
+  ChecklistData,
+  HeroChipsData,
+  NewsVideoProps,
+  NumberedListData,
+  QuoteCardData,
+  StatBarsData,
+  StoryboardSceneProps,
+  VsCompareData,
+} from './types';
+
+const SceneRenderer: React.FC<{
+  scene: StoryboardSceneProps;
+  themeName: string;
+  channelName: string;
+  badge: string;
+  sceneIndex: number;
+  totalScenes: number;
+}> = ({scene, themeName, channelName, badge, sceneIndex, totalScenes}) => {
+  const theme = getTheme(themeName);
+
+  const renderContent = () => {
+    switch (scene.type) {
+      case 'hero_chips':
+        return <HeroChipsScene data={scene.data as unknown as HeroChipsData} theme={theme} />;
+      case 'numbered_list':
+        return <NumberedListScene data={scene.data as unknown as NumberedListData} theme={theme} />;
+      case 'vs_compare':
+        return <VsCompareScene data={scene.data as unknown as VsCompareData} theme={theme} />;
+      case 'stat_bars':
+        return <StatBarsScene data={scene.data as unknown as StatBarsData} theme={theme} />;
+      case 'checklist':
+        return <ChecklistScene data={scene.data as unknown as ChecklistData} theme={theme} />;
+      case 'quote_card':
+      default:
+        return <QuoteCardScene data={scene.data as unknown as QuoteCardData} theme={theme} />;
+    }
+  };
+
+  return (
+    <AbsoluteFill>
+      <AmbientBackground theme={theme} imageSrc={scene.imageSrc} />
+
+      {/* Top safe header bar (>= 64px margin) */}
+      <div
+        style={{
+          position: 'absolute',
+          top: 72,
+          left: 68,
+          right: 68,
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          fontFamily: FONT_FAMILY,
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 14,
+            fontSize: 26,
+            fontWeight: 800,
+            letterSpacing: '0.08em',
+            color: theme.textMuted,
+          }}
+        >
+          <span
+            style={{
+              width: 12,
+              height: 12,
+              borderRadius: '50%',
+              background: theme.accent,
+            }}
+          />
+          {channelName}
+        </div>
+        <div
+          style={{
+            padding: '8px 20px',
+            borderRadius: 999,
+            background: theme.cardBg,
+            border: `1.5px solid ${theme.cardBorder}`,
+            fontSize: 24,
+            fontWeight: 700,
+            color: theme.accent,
+          }}
+        >
+          {badge} • {sceneIndex + 1}/{totalScenes}
+        </div>
+      </div>
+
+      {renderContent()}
+
+      <SubtitleBar
+        narration={scene.narration}
+        durationInFrames={scene.durationInFrames}
+        theme={theme}
+      />
+
+      {scene.audioSrc ? <Audio src={staticFile(scene.audioSrc)} /> : null}
+    </AbsoluteFill>
+  );
+};
+
+export const NewsVideo: React.FC<NewsVideoProps> = (props) => {
+  const theme = getTheme(props.theme);
+  const frame = useCurrentFrame();
+  const {durationInFrames} = useVideoConfig();
+  const progressPct = Math.min(100, (frame / Math.max(1, durationInFrames)) * 100);
+
+  return (
+    <AbsoluteFill style={{backgroundColor: theme.bgTop}}>
+      <Series>
+        <Series.Sequence durationInFrames={Math.max(30, props.introDurationInFrames || 60)}>
+          <IntroCard
+            channelName={props.channel_name || 'ALONG TECH NEWS'}
+            badge={props.badge || 'ข่าวเด่น AI'}
+            headline={props.headline}
+            dateLabel={props.date_label || ''}
+            theme={theme}
+          />
+        </Series.Sequence>
+
+        {props.scenes.map((scene, idx) => (
+          <Series.Sequence
+            key={`${scene.type}-${idx}`}
+            durationInFrames={Math.max(45, scene.durationInFrames || 90)}
+          >
+            <SceneRenderer
+              scene={scene}
+              themeName={props.theme}
+              channelName={props.channel_name || 'ALONG TECH NEWS'}
+              badge={props.badge || 'ข่าวเด่น AI'}
+              sceneIndex={idx}
+              totalScenes={props.scenes.length}
+            />
+          </Series.Sequence>
+        ))}
+
+        <Series.Sequence durationInFrames={Math.max(45, props.outroDurationInFrames || 90)}>
+          <OutroCard
+            channelName={props.channel_name || 'ALONG TECH NEWS'}
+            title={props.outro?.title || 'อัปเดตข่าวเทคโนโลยีทุกวัน'}
+            cta={props.outro?.cta || 'กดติดตามไว้ไม่พลาดทุกเทรนด์ AI'}
+            theme={theme}
+          />
+        </Series.Sequence>
+      </Series>
+
+      {/* Subtle top progress indicator */}
+      <div
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          right: 0,
+          height: 8,
+          background: 'rgba(255,255,255,0.08)',
+        }}
+      >
+        <div
+          style={{
+            width: `${progressPct}%`,
+            height: '100%',
+            background: `linear-gradient(90deg, ${theme.accent}, ${theme.accentSecondary})`,
+          }}
+        />
+      </div>
+    </AbsoluteFill>
+  );
+};

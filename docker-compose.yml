@@ -1,0 +1,35 @@
+services:
+  news-video-bot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: news-python-video-bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - TZ=Asia/Bangkok
+    volumes:
+      - ./data:/app/data
+      - ./output:/app/output
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  web-ui:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: news-python-video-bot-ui
+    restart: unless-stopped
+    command: ["python", "-m", "src.web_ui", "--host", "0.0.0.0", "--port", "8765"]
+    ports:
+      - "127.0.0.1:8765:8765"
+    environment:
+      - TZ=Asia/Bangkok
+    volumes:
+      - ./.env:/app/.env
+      - ./.env.example:/app/.env.example:ro
+      - ./data:/app/data
+      - ./output:/app/output
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

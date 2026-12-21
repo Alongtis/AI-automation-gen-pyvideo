@@ -1,0 +1,37 @@
+# PROGRESS — news-video-bot
+
+> สรุปสถานะสำหรับเริ่มงานรอบถัดไป อ่านไฟล์นี้ก่อน แล้วเปิดไฟล์ต้นฉบับเฉพาะส่วนที่ต้องแก้
+> กฎเหล็ก: ห้ามอ่าน/เปิดไฟล์ `.env` และห้ามรันโค้ดหรือติดตั้ง dependency บนเครื่อง Host โดยตรง — ต้องรันผ่าน Docker เท่านั้น
+> อัปเดตล่าสุด: 2026-12-21
+
+## 1. สถานะรวม
+| ส่วน | สถานะ |
+|---|---|
+| ล้างไฟล์เก่า (ลบ `ดเก.txt`, ลบโค้ด Creatomate / FFmpeg Pillow slideshow เก่า) | ✅ เสร็จแล้ว |
+| แยก Config 4 Agents (`LLM_*`, `TTS_*`, `IMAGE_*`, `VIDEO_*`) + `.env.example` | ✅ เสร็จแล้ว |
+| Dynamic Storyboard JSON Schema (4 ธีม + 6 ชนิดฉากไม่ซ้ำติดกัน + validation/fallback) | ✅ เสร็จแล้ว |
+| โปรเจกต์ Remotion (`remotion/`) รองรับ 1080x1920 30fps + Noto Sans Thai + Audio Sync | ✅ เสร็จแล้ว |
+| Web UI ตั้งค่า `.env` + สั่งรัน `--dry-run`/`--once` + ดู Log & พรีวิว MP4 ใน Docker (`web-ui` service, `start-ui.bat`) | ✅ เสร็จแล้ว |
+| อัปเดตกฎเหล็กใน `.agent/skills/` (ห้ามอ่าน `.env` + ห้ามรันบนเครื่อง Host ต้องผ่าน Docker เท่านั้น) | ✅ เสร็จแล้ว |
+| โพสต์ Facebook Reels / YouTube Shorts / TikTok / Discord Webhook (`src/publisher.py`) | ✅ คงไว้ครบถ้วน |
+
+## 2. Pipeline และไฟล์หลัก
+`fetcher.py` → `scripter.py` → `media_gen.py` (`tts.py` + optional `image_gen.py` + `video_provider.py` → `remotion/`) → `publisher.py`, ควบคุมด้วย `main.py` และหน้าจอจัดการ `web_ui.py`
+
+## 3. คำสั่งที่ใช้บ่อย (Docker Only)
+```powershell
+# Build image ใหม่ทุกครั้งที่แก้ src/, remotion/, หรือ Dockerfile
+docker compose build
+
+# เปิด Web UI ใน Docker (เข้า http://127.0.0.1:8765) หรือดับเบิลคลิก start-ui.bat
+docker compose up -d web-ui
+
+# ทดสอบ Unit Tests ใน Docker
+docker compose run --rm news-video-bot python -m unittest discover -s tests -v
+
+# ทดสอบ --dry-run ใน Docker (สร้างวิดีโอ Remotion 6 ฉากโดยไม่ยิง API)
+docker compose run --rm news-video-bot python -m src.main --dry-run
+
+# รันจริง 1 รอบใน Docker
+docker compose run --rm news-video-bot python -m src.main --once
+```

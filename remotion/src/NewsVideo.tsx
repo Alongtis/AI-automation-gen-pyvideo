@@ -12,7 +12,7 @@ import {
   VsCompareScene,
 } from './components/Scenes';
 import {SubtitleBar} from './components/SubtitleBar';
-import {FONT_FAMILY, getTheme} from './themes';
+import {FONT_FAMILY, getSceneTheme, getTheme} from './themes';
 import type {
   ChecklistData,
   HeroChipsData,
@@ -32,7 +32,7 @@ const SceneRenderer: React.FC<{
   sceneIndex: number;
   totalScenes: number;
 }> = ({scene, themeName, channelName, badge, sceneIndex, totalScenes}) => {
-  const theme = getTheme(themeName);
+  const theme = getSceneTheme(themeName, scene.accent_override);
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
 
@@ -50,7 +50,7 @@ const SceneRenderer: React.FC<{
   const isFullscreenDataScene = scene.type === 'stat_bars' || scene.type === 'vs_compare';
   const showMascot =
     typeof scene.show_mascot === 'boolean' ? scene.show_mascot : !isFullscreenDataScene;
-  const mascotSide = scene.mascot_side || 'left';
+  const mascotSide = scene.mascot_side || (sceneIndex % 2 === 0 ? 'left' : 'right');
   const beatMood = scene.beat_mood || undefined;
   const moodChangeFrame = beatMood && beatMood !== (scene.mood || 'normal')
     ? Math.round(totalFrames * 0.48)
@@ -164,7 +164,8 @@ const SceneRenderer: React.FC<{
 };
 
 export const NewsVideo: React.FC<NewsVideoProps> = (props) => {
-  const theme = getTheme(props.theme);
+  const resolvedThemeName = props.theme_id || props.theme;
+  const theme = getTheme(resolvedThemeName);
   const frame = useCurrentFrame();
   const {durationInFrames} = useVideoConfig();
   const progressPct = Math.min(100, (frame / Math.max(1, durationInFrames)) * 100);
@@ -189,7 +190,7 @@ export const NewsVideo: React.FC<NewsVideoProps> = (props) => {
           >
             <SceneRenderer
               scene={scene}
-              themeName={props.theme}
+              themeName={resolvedThemeName}
               channelName={props.channel_name || 'ALONG TECH NEWS'}
               badge={props.badge || 'ข่าวเด่น AI'}
               sceneIndex={idx}

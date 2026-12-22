@@ -1,4 +1,8 @@
 export type ThemeName =
+  | 'editorial_light'
+  | 'emerald_fintech'
+  | 'amber_broadcast'
+  | 'cobalt_minimal'
   | 'cyber_dark_cyan'
   | 'editorial_navy_red'
   | 'sunset_dark_orange'
@@ -76,6 +80,7 @@ export interface StoryboardSceneProps {
   mood?: MascotMood;
   beat_mood?: MascotMood | '';
   emphasis?: string;
+  accent_override?: string;
   show_mascot?: boolean;
   mascot_side?: MascotSide;
   durationInFrames: number;
@@ -90,6 +95,7 @@ export interface OutroProps {
 
 export interface NewsVideoProps {
   theme: ThemeName;
+  theme_id?: ThemeName;
   badge: string;
   headline: string;
   date_label: string;

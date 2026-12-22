@@ -14,6 +14,7 @@
 | มาสคอตเห็ดนักข่าว (`remotion/src/theme.ts`, `MushroomMascot.tsx`, สไปรต์ 4 ท่า + `mood`/`show_mascot` ใน LLM Schema) | ✅ เสร็จแล้ว |
 | ดึงภาพจริงจากข่าว (`fetcher.py` `og:image`/`<img>`/RSS → `NewsImageCard`) + บล็อกเด้งไฮไลต์ตามเสียงพูด + มาสคอต crossfade นุ่มนวล | ✅ เสร็จแล้ว |
 | อัปเกรดมาสคอตมุมซ้ายล่าง (`side`, `beat_mood`, `emphasis`, micro-motion + pop crossfade) + sub-beats + safe zone + กฎประหยัดโทเค่นใน `GEMINI.md` | ✅ เสร็จแล้ว |
+| ระบบ 4 ธีมไดนามิกไม่ซ้ำคลิปก่อนหน้า (`editorial_light`, `emerald_fintech`, `amber_broadcast`, `cobalt_minimal`) + กริด 3D + ซับไตเติล pill ไฮไลต์คำ + กราฟ count-up monotonic + text/chart lint | ✅ เสร็จแล้ว |
 | Web UI ตั้งค่า `.env` + สั่งรัน `--dry-run`/`--once` + ดู Log & พรีวิว MP4 ใน Docker (`web-ui` service, `start-ui.bat`) | ✅ เสร็จแล้ว |
 | อัปเดตกฎเหล็กใน `.agent/skills/` (ห้ามอ่าน `.env` + ห้ามรันบนเครื่อง Host ต้องผ่าน Docker เท่านั้น) | ✅ เสร็จแล้ว |
 | โพสต์ Facebook Reels / YouTube Shorts / TikTok / Discord Webhook (`src/publisher.py`) | ✅ คงไว้ครบถ้วน |

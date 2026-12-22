@@ -21,6 +21,9 @@ from src.scripter import (
     ALLOWLISTED_MOODS,
     ALLOWLISTED_SCENE_TYPES,
     ALLOWLISTED_THEMES,
+    PRIMARY_THEMES,
+    lint_display_text,
+    pick_non_repeating_theme,
     validate_and_build_script,
 )
 from src.video_provider import VIDEO_PROVIDER_REGISTRY, render_video
@@ -141,6 +144,43 @@ class TestDynamicStoryboardValidation(unittest.TestCase):
         self.assertEqual(script.scenes[2].mood, "normal")
         self.assertEqual(script.scenes[3].mood, "surprised")
         self.assertTrue(script.scenes[3].show_mascot)
+
+    def test_lint_display_text_and_stat_bar_percent_sync(self) -> None:
+        self.assertEqual(lint_display_text("ระบบธนาคารlevels มีประกาศ urzgent"), "ระบบธนาคาร มีประกาศ urgent")
+
+        payload = {
+            "theme_id": "editorial_light",
+            "badge": "ข่าวธนาคารlevels",
+            "headline": "อัปเดต urzgent ของระบบการเงิน",
+            "scenes": [
+                {
+                    "type": "stat_bars",
+                    "narration": "ตัวเลขสำคัญเก้าสิบเปอร์เซ็นต์",
+                    "data": {
+                        "title": "สถิติธนาคารlevels",
+                        "stats": [{"label": "ความเร็ว", "value": "90%", "percent": 35}],
+                    },
+                },
+                {"type": "quote_card", "narration": "สรุปประเด็น", "data": {"quote": "สรุป"}},
+                {"type": "checklist", "narration": "เช็กลิสต์", "data": {"items": [{"title": "ข้อ 1"}]}},
+                {"type": "hero_chips", "narration": "ปิดท้าย", "data": {"headline": "หัวข้อ"}},
+            ],
+            "outro": {"title": "ติดตามเลย", "cta": "กดซับ"},
+        }
+        script = validate_and_build_script(payload)
+        self.assertEqual(script.theme, "editorial_light")
+        self.assertEqual(script.badge, "ข่าวธนาคาร")
+        self.assertNotIn("urzgent", script.headline)
+        self.assertEqual(script.scenes[0].data["stats"][0]["percent"], 90)
+
+    def test_pick_non_repeating_theme_rotates_away_from_previous_clip(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "last_theme.json"
+            first = pick_non_repeating_theme("emerald_fintech", last_theme_path=state_path)
+            self.assertEqual(first, "emerald_fintech")
+            second = pick_non_repeating_theme("emerald_fintech", last_theme_path=state_path)
+            self.assertIn(second, PRIMARY_THEMES)
+            self.assertNotEqual(second, first)
 
 
 class TestPluggableVideoAdapter(unittest.TestCase):

@@ -298,8 +298,9 @@ def generate_media(
                     "mood": scene.mood,
                     "beat_mood": scene.beat_mood,
                     "emphasis": scene.emphasis,
+                    "accent_override": scene.accent_override,
                     "show_mascot": scene.show_mascot,
-                    "mascot_side": "left",
+                    "mascot_side": "left" if (idx - 1) % 2 == 0 else "right",
                     "durationInFrames": scene_frames,
                     "audioSrc": f"media/{ts}/{audio_filename}",
                     "imageSrc": image_rel_path,
@@ -308,6 +309,7 @@ def generate_media(
 
         props: dict[str, Any] = {
             "theme": script.theme,
+            "theme_id": script.theme,
             "badge": script.badge,
             "headline": script.headline,
             "date_label": script.date_label,

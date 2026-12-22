@@ -128,7 +128,7 @@ def build_dry_run_script() -> VideoScript:
     )
 
     return VideoScript(
-        theme="cyber_dark_cyan",
+        theme="emerald_fintech",
         badge="ข่าวใหญ่แห่งวงการ AI",
         headline="เปิดตัวโมเดล AI รุ่นใหม่ เร็วขึ้น 17 เท่า",
         date_label=format_thai_date(),

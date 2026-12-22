@@ -347,6 +347,7 @@
     let values = {};
     let activeTab = 'news';
     let selectedVideo = null;
+    let lastLogText = '';
 
     const tabsEl = document.getElementById('tabs');
     const descEl = document.getElementById('sectionDesc');
@@ -504,6 +505,9 @@
       const data = await res.json();
       if (!data.ok) {
         showBanner(data.message || 'เริ่มงานไม่สำเร็จ', false);
+      } else {
+        lastLogText = '';
+        logBoxEl.scrollTop = logBoxEl.scrollHeight;
       }
       pollJob();
     }
@@ -522,8 +526,16 @@
       dryRunBtn.disabled = job.running;
       runOnceBtn.disabled = job.running;
       if (job.logs && job.logs.length > 0) {
-        logBoxEl.textContent = job.logs.join('\n');
-        logBoxEl.scrollTop = logBoxEl.scrollHeight;
+        const nextLogText = job.logs.join('\n');
+        if (nextLogText !== lastLogText) {
+          const isNearBottom =
+            logBoxEl.scrollHeight - logBoxEl.scrollTop - logBoxEl.clientHeight < 40;
+          logBoxEl.textContent = nextLogText;
+          lastLogText = nextLogText;
+          if (isNearBottom) {
+            logBoxEl.scrollTop = logBoxEl.scrollHeight;
+          }
+        }
       }
       if (!job.running && job.status === 'succeeded') {
         loadVideos();

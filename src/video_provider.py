@@ -80,23 +80,35 @@ def render_remotion_video(
         f"--width={width}",
         f"--height={height}",
         "--codec=h264",
+        "--image-format=jpeg",
+        "--jpeg-quality=85",
         "--x264-preset=veryfast",
         "--pixel-format=yuv420p",
         "--audio-codec=aac",
         "--log=error",
     ]
 
+    intro_frames = int(props.get("introDurationInFrames") or 60)
+    outro_frames = int(props.get("outroDurationInFrames") or 90)
+    scene_frames = sum(
+        int(s.get("durationInFrames") or 90)
+        for s in props.get("scenes", [])
+        if isinstance(s, dict)
+    )
+    total_frames = max(1, intro_frames + scene_frames + outro_frames)
+    effective_timeout = max(int(config.video_timeout_sec), 600, int(total_frames * 0.45))
+
     logger.info(
-        "Rendering Remotion video (%dx%d @ %dfps, theme=%s, scenes=%d) -> %s",
+        "Rendering Remotion video (%dx%d @ %dfps, theme=%s, scenes=%d, frames=%d, timeout=%ds) -> %s",
         width,
         height,
         config.video_fps,
         props.get("theme"),
         len(props.get("scenes", [])),
+        total_frames,
+        effective_timeout,
         output_path.name,
     )
-
-    effective_timeout = max(int(config.video_timeout_sec), 600)
     try:
         proc = subprocess.run(
             cmd,

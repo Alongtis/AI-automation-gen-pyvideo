@@ -17,7 +17,7 @@
 | ระบบ 4 ธีมไดนามิกไม่ซ้ำคลิปก่อนหน้า (`editorial_light`, `emerald_fintech`, `amber_broadcast`, `cobalt_minimal`) + กริด 3D + ซับไตเติล pill ไฮไลต์คำ + กราฟ count-up monotonic + text/chart lint | ✅ เสร็จแล้ว |
 | Web UI ตั้งค่า `.env` + สั่งรัน `--dry-run`/`--once` + ดู Log & พรีวิว MP4 ใน Docker (`web-ui` service, `start-ui.bat`) | ✅ เสร็จแล้ว |
 | อัปเดตกฎเหล็กใน `.agent/skills/` (ห้ามอ่าน `.env` + ห้ามรันบนเครื่อง Host ต้องผ่าน Docker เท่านั้น) | ✅ เสร็จแล้ว |
-| DeepSeek LLM/TTS & Audio Polish (`TTS_INSTRUCTIONS` ใน LLM prompt + validator `spoken_text`/`chart_values`/`show_mascot` + DeepSeek TTS 4 ฟิลด์/stream retry + แยกฉากแทรก silence 0.25s + FFmpeg `equalizer`/`acompressor`/`alimiter` + วัด `duration_sec` จริง) | ✅ เสร็จแล้ว |
+| DeepSeek LLM/TTS & Audio Polish (`LLM_SYSTEM_PROMPT` + validator `spoken_text`/`chart_values`/`show_mascot` + DeepSeek TTS 4 ฟิลด์/stream retry + แยกฉากแทรก silence 0.25s + FFmpeg `equalizer`/`acompressor`/`alimiter` + วัด `duration_sec` จริง) | ✅ เสร็จแล้ว |
 | โพสต์ Facebook Reels / YouTube Shorts / TikTok / Discord Webhook (`src/publisher.py`) | ✅ คงไว้ครบถ้วน |
 
 ## 2. Pipeline และไฟล์หลัก

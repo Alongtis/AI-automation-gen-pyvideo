@@ -871,18 +871,7 @@ def _build_prompts(news: NewsItem, config: AppConfig) -> tuple[str, str]:
         "- Do NOT repeat the same `scene.type` in two consecutive scenes."
     )
 
-    tts_instructions_block = ""
-    if config.tts_instructions and config.tts_instructions.strip():
-        tts_instructions_block = (
-            "\n\nTTS & SPOKEN SCRIPT INSTRUCTIONS (follow strictly when writing each scene's `spoken_text` / `narration`):\n"
-            f"{config.tts_instructions.strip()}"
-        )
-
-    system_prompt = (
-        f"{config.llm_system_prompt.strip()}"
-        f"{tts_instructions_block}"
-        f"{schema_instructions}"
-    )
+    system_prompt = f"{config.llm_system_prompt.strip()}{schema_instructions}"
 
     news_content = (
         f"News Title: {news.title}\n"

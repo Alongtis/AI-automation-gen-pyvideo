@@ -308,9 +308,10 @@ def _make_test_wav_bytes(duration_sec: float = 0.4, sample_rate: int = 22050) ->
 
 
 class TestTTSInstructionsAndValidators(unittest.TestCase):
-    def test_build_prompts_injects_custom_tts_instructions(self) -> None:
+    def test_build_prompts_uses_llm_system_prompt_without_mixing_tts_instructions(self) -> None:
         env = _base_env()
-        env["TTS_INSTRUCTIONS"] = "อ่านข่าวแบบจังหวะกระชับ เว้นวรรคชัดเจน ห้ามใส่สัญลักษณ์พิเศษ"
+        env["LLM_SYSTEM_PROMPT"] = "คุณคือผู้ประกาศข่าวเทคโนโลยีมืออาชีพ สร้าง JSON บทข่าวสั้น"
+        env["TTS_INSTRUCTIONS"] = "TTS_ONLY_INSTRUCTION_DO_NOT_INJECT_INTO_LLM"
         cfg = load_config(environ=env, ensure_dirs=False, dry_run=False)
         news = NewsItem(
             item_id="news-1",
@@ -322,7 +323,8 @@ class TestTTSInstructionsAndValidators(unittest.TestCase):
             used_full_text=True,
         )
         system_prompt, _ = _build_prompts(news, cfg)
-        self.assertIn("อ่านข่าวแบบจังหวะกระชับ เว้นวรรคชัดเจน ห้ามใส่สัญลักษณ์พิเศษ", system_prompt)
+        self.assertIn("คุณคือผู้ประกาศข่าวเทคโนโลยีมืออาชีพ สร้าง JSON บทข่าวสั้น", system_prompt)
+        self.assertNotIn("TTS_ONLY_INSTRUCTION_DO_NOT_INJECT_INTO_LLM", system_prompt)
 
     def test_validator_catches_markdown_emoji_chart_mismatch_and_mascot(self) -> None:
         bad_payload = {

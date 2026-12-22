@@ -9,7 +9,13 @@ import unittest
 from pathlib import Path
 
 from src.config import ConfigError, load_config
-from src.fetcher import _extract_images_from_soup, _extract_rss_images, _make_soup
+from src.fetcher import (
+    _extract_google_news_article_id,
+    _extract_images_from_soup,
+    _extract_rss_images,
+    _make_soup,
+    _parse_gnews_batchexecute_url,
+)
 from src.main import build_dry_run_script
 from src.scripter import (
     ALLOWLISTED_MOODS,
@@ -213,6 +219,20 @@ class TestNewsImageExtraction(unittest.TestCase):
                 "https://cdn.example.com/rss/cover.jpg",
                 "https://cdn.example.com/rss/inline.png",
             ],
+        )
+
+    def test_parses_google_news_article_id_and_batchexecute_response(self) -> None:
+        gnews_url = "https://news.google.com/rss/articles/CBMiTestToken123?oc=5"
+        self.assertEqual(_extract_google_news_article_id(gnews_url), "CBMiTestToken123")
+        self.assertEqual(_extract_google_news_article_id("https://thairath.co.th/news/1"), "")
+
+        sample_body = (
+            ")]}'\n\n"
+            '[["wrb.fr","Fbv4je","[\\"garturlres\\",\\"https://www.thairath.co.th/news/tech/12345\\"]",null,null,null,"generic"]]\n'
+        )
+        self.assertEqual(
+            _parse_gnews_batchexecute_url(sample_body),
+            "https://www.thairath.co.th/news/tech/12345",
         )
 
 

@@ -10,6 +10,7 @@ Responsibilities:
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import os
@@ -18,7 +19,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from urllib.parse import urljoin, urlparse
+from urllib.parse import quote, urljoin, urlparse
 
 import feedparser
 import requests
@@ -305,6 +306,156 @@ def mark_news_seen(
     )
 
 
+def _extract_google_news_article_id(url: str) -> str:
+    """Return the Google News article token if `url` is a Google News article link, else ''."""
+    parsed = urlparse((url or "").strip())
+    if not parsed.netloc.lower().endswith("news.google.com"):
+        return ""
+    match = re.search(r"/(?:rss/)?(?:articles|read)/([^/?#]+)", parsed.path)
+    return match.group(1) if match else ""
+
+
+def _decode_legacy_gnews_id(article_id: str) -> str:
+    """Try offline base64 decode for legacy (non-AU_yqL) Google News article IDs."""
+    try:
+        padded = article_id + "=" * (-len(article_id) % 4)
+        raw = base64.urlsafe_b64decode(padded)
+    except Exception:
+        return ""
+    if b"AU_yqL" in raw:
+        return ""
+    match = re.search(rb"https?://[^\x00-\x20\"'<>\\]+", raw)
+    if not match:
+        return ""
+    try:
+        candidate = match.group(0).decode("utf-8", errors="ignore").strip()
+    except Exception:
+        return ""
+    return candidate if candidate.startswith(("http://", "https://")) else ""
+
+
+def _parse_gnews_batchexecute_url(body_text: str) -> str:
+    """Extract the resolved publisher URL from a Google News `batchexecute` response."""
+    if not body_text:
+        return ""
+    for line in body_text.splitlines():
+        trimmed = line.strip()
+        if not trimmed or trimmed.startswith(")]}'") or "garturlres" not in trimmed:
+            continue
+        try:
+            outer = json.loads(trimmed)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(outer, list):
+            for item in outer:
+                if isinstance(item, list) and len(item) >= 3 and isinstance(item[2], str):
+                    try:
+                        inner = json.loads(item[2])
+                    except json.JSONDecodeError:
+                        continue
+                    if (
+                        isinstance(inner, list)
+                        and len(inner) >= 2
+                        and isinstance(inner[1], str)
+                        and inner[1].startswith(("http://", "https://"))
+                    ):
+                        return inner[1].strip()
+    # Regex fallback if outer JSON framing changes slightly
+    match = re.search(r'garturlres\\",\\"(https?://[^\\"]+)', body_text)
+    if match:
+        return match.group(1).strip()
+    return ""
+
+
+def resolve_google_news_url(url: str, timeout_sec: int = 10) -> str:
+    """Resolve a `news.google.com/rss/articles/...` wrapper link to the real publisher URL."""
+    article_id = _extract_google_news_article_id(url)
+    if not article_id:
+        return url
+
+    legacy_url = _decode_legacy_gnews_id(article_id)
+    if legacy_url:
+        return legacy_url
+
+    headers = {
+        "User-Agent": USER_AGENT,
+        "Accept-Language": "th,en-US;q=0.9,en;q=0.8",
+    }
+    try:
+        stub_resp = requests.get(
+            f"https://news.google.com/articles/{article_id}",
+            headers=headers,
+            timeout=timeout_sec,
+            allow_redirects=True,
+        )
+        stub_resp.raise_for_status()
+    except requests.RequestException as exc:
+        logger.info("Google News stub fetch failed (%s); keeping original URL.", exc)
+        return url
+
+    final_stub_url = str(getattr(stub_resp, "url", "") or "")
+    if final_stub_url and not urlparse(final_stub_url).netloc.lower().endswith("news.google.com"):
+        return final_stub_url
+
+    sg_match = re.search(r'data-n-a-sg="([^"]+)"', stub_resp.text)
+    ts_match = re.search(r'data-n-a-ts="([^"]+)"', stub_resp.text)
+    if not sg_match or not ts_match:
+        logger.info("Google News signature/timestamp not found for article_id=%s.", article_id[:24])
+        return url
+
+    signature = sg_match.group(1)
+    try:
+        timestamp = int(ts_match.group(1))
+    except ValueError:
+        return url
+
+    inner_req = json.dumps(
+        [
+            "garturlreq",
+            [
+                ["X", "X", ["X", "X"], None, None, 1, 1, "TH:th", None, 1, None, None, None, None, None, 0, 1],
+                "X",
+                "X",
+                1,
+                [1, 1, 1],
+                1,
+                1,
+                None,
+                0,
+                0,
+                None,
+                0,
+            ],
+            article_id,
+            timestamp,
+            signature,
+        ],
+        separators=(",", ":"),
+    )
+    f_req = json.dumps([[["Fbv4je", inner_req, None, "generic"]]], separators=(",", ":"))
+
+    try:
+        batch_resp = requests.post(
+            "https://news.google.com/_/DotsSplashUi/data/batchexecute",
+            headers={
+                "User-Agent": USER_AGENT,
+                "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+            },
+            data=f"f.req={quote(f_req)}",
+            timeout=timeout_sec,
+        )
+        batch_resp.raise_for_status()
+    except requests.RequestException as exc:
+        logger.info("Google News batchexecute decode failed (%s); keeping original URL.", exc)
+        return url
+
+    decoded_url = _parse_gnews_batchexecute_url(batch_resp.text)
+    if decoded_url:
+        logger.info("Resolved Google News link -> %s", decoded_url)
+        return decoded_url
+    return url
+
+
 def scrape_article_content_and_images(
     url: str,
     timeout_sec: int,
@@ -316,16 +467,18 @@ def scrape_article_content_and_images(
     if not url:
         return "", []
 
+    target_url = resolve_google_news_url(url, timeout_sec=timeout_sec)
+
     try:
         response = requests.get(
-            url,
+            target_url,
             headers={"User-Agent": USER_AGENT, "Accept-Language": "th,en-US;q=0.9,en;q=0.8"},
             timeout=timeout_sec,
             allow_redirects=True,
         )
         response.raise_for_status()
     except requests.RequestException as exc:
-        logger.info("Full-text scrape skipped for %s (%s); using RSS summary.", url, exc)
+        logger.info("Full-text scrape skipped for %s (%s); using RSS summary.", target_url, exc)
         return "", []
 
     content_type = response.headers.get("Content-Type", "").lower()

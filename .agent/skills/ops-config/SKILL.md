@@ -1,9 +1,9 @@
 ---
 name: news-bot-ops-config
-description: จัดการไฟล์ตั้งค่า config.py ความปลอดภัย API key Docker Compose และการเขียน unit tests ในโปรเจค news-video-bot
+description: จัดการไฟล์ตั้งค่า config.py ความปลอดภัย API key Docker Compose และการเขียน unit tests ในโปรเจค news-python-video-bot
 ---
 
-# Config, Security & DevOps Rules (`news-video-bot`)
+# Config, Security & DevOps Rules (`news-python-video-bot`)
 
 ## กฎเหล็ก (Strict Rules — ห้ามฝ่าฝืนเด็ดขาด)
 1. **ต้องสรุปแผนและถามยืนยันก่อนลงมือทำเสมอ:** ก่อนแก้ไขไฟล์ ลบไฟล์ ติดตั้งแพ็กเกจ หรือรันคำสั่งใดๆ ที่มีผลเปลี่ยนแปลงระบบ ต้องแจ้งสรุปและรอผู้ใช้ยืนยันก่อนทุกครั้ง
@@ -22,8 +22,8 @@ description: จัดการไฟล์ตั้งค่า config.py ค�
    - เป็น `frozen dataclass` แบบ fail-fast: **ถ้าเพิ่ม field ใหม่ ต้องไม่ใส่ค่า default** (เพื่อให้ขาดค่าแล้วหยุดทันที)
    - แยก 4 agent groups (`LLM_*`, `TTS_*`, `IMAGE_*`, `VIDEO_*`) อย่างเด็ดขาด ห้าม fallback API key หรือ Base URL ข้ามกลุ่ม
 2. **การทดสอบใน Docker:**
-   - รัน unit tests: `docker compose run --rm news-video-bot python -m unittest discover -s tests -v`
-   - รัน dry-run: `docker compose run --rm news-video-bot python -m src.main --dry-run`
+   - รัน unit tests: `docker compose run --rm news-python-video-bot python -m unittest discover -s tests -v`
+   - รัน dry-run: `docker compose run --rm news-python-video-bot python -m src.main --dry-run`
    - เปิด Web UI: `docker compose up -d web-ui` (เข้าผ่าน `http://127.0.0.1:8765`)
 
 ## ขั้นตอนปิดงานทุกครั้ง

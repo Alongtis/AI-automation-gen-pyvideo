@@ -129,7 +129,7 @@ def generate_supporting_image(
         dl = _request_with_retry(
             "GET",
             img_url,
-            headers={"User-Agent": "news-video-bot/2.0"},
+            headers={"User-Agent": "news-python-video-bot/2.0"},
             timeout=config.image_timeout_sec,
             label="SiliconFlow Image download",
         )

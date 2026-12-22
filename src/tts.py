@@ -283,7 +283,7 @@ def _synthesize_azure(text: str, audio_path: Path, config: AppConfig) -> None:
         "Ocp-Apim-Subscription-Key": config.tts_api_key,
         "Content-Type": "application/ssml+xml",
         "X-Microsoft-OutputFormat": "audio-24khz-96kbitrate-mono-mp3",
-        "User-Agent": "news-video-bot",
+        "User-Agent": "news-python-video-bot",
     }
     resp = _post_with_retry(
         url,
@@ -321,17 +321,52 @@ def _synthesize_elevenlabs(text: str, audio_path: Path, config: AppConfig) -> No
     audio_path.write_bytes(resp.content)
 
 
-def _validate_wav_bytes(data: bytes) -> None:
-    """Validate that `data` is a complete, non-truncated PCM WAV stream."""
+def _validate_wav_bytes(data: bytes) -> bytes:
+    """Validate WAV bytes (including streaming WAVs with 0xFFFFFFFF size sentinel)
+    and return normalized WAV bytes with accurate RIFF/data chunk sizes.
+    """
     if len(data) < 44 or data[:4] != b"RIFF" or data[8:12] != b"WAVE":
         raise TTSError("DeepSeek TTS returned invalid or truncated WAV header.")
 
-    declared_size = struct.unpack_from("<I", data, 4)[0] + 8
-    # Allow small padding variance, but catch truncated mid-stream cuts
-    if declared_size > 44 and len(data) + 16 < declared_size:
-        raise TTSError(
-            f"DeepSeek TTS WAV stream truncated (received {len(data)} bytes, header declared {declared_size})."
-        )
+    riff_size = struct.unpack_from("<I", data, 4)[0]
+    is_streaming_riff = riff_size == 0 or riff_size >= 0xFFFFFF00
+    if not is_streaming_riff:
+        declared_size = riff_size + 8
+        # Allow small padding variance, but catch truncated mid-stream cuts
+        if declared_size > 44 and len(data) + 16 < declared_size:
+            raise TTSError(
+                f"DeepSeek TTS WAV stream truncated (received {len(data)} bytes, header declared {declared_size})."
+            )
+
+    # Walk WAV chunks to locate 'data' and patch streaming sentinel sizes if needed
+    pos = 12
+    data_chunk_pos = -1
+    data_chunk_size = 0
+    while pos + 8 <= len(data):
+        chunk_id = data[pos : pos + 4]
+        chunk_size = struct.unpack_from("<I", data, pos + 4)[0]
+        if chunk_id == b"data":
+            data_chunk_pos = pos
+            data_chunk_size = chunk_size
+            break
+        # Advance to next chunk (WAV chunks are word-aligned)
+        step = 8 + chunk_size + (chunk_size % 2)
+        if step <= 8 or pos + step > len(data):
+            break
+        pos += step
+
+    if data_chunk_pos != -1:
+        actual_payload = len(data) - (data_chunk_pos + 8)
+        if actual_payload < 256:
+            raise TTSError(
+                f"DeepSeek TTS WAV stream has insufficient audio data ({actual_payload} bytes)."
+            )
+        is_streaming_data = data_chunk_size == 0 or data_chunk_size >= 0xFFFFFF00
+        if is_streaming_riff or is_streaming_data:
+            buf = bytearray(data)
+            struct.pack_into("<I", buf, 4, len(buf) - 8)
+            struct.pack_into("<I", buf, data_chunk_pos + 4, actual_payload)
+            data = bytes(buf)
 
     try:
         with wave.open(io.BytesIO(data), "rb") as wf:
@@ -341,6 +376,8 @@ def _validate_wav_bytes(data: bytes) -> None:
                 raise TTSError("DeepSeek TTS returned zero-frame WAV audio.")
     except (wave.Error, EOFError) as exc:
         raise TTSError(f"DeepSeek TTS returned unreadable WAV stream: {exc}") from exc
+
+    return data
 
 
 def _build_deepseek_payload(text: str, config: AppConfig) -> dict[str, Any]:
@@ -420,7 +457,7 @@ def _post_stream_bytes_with_retry(
                 raise requests.exceptions.ChunkedEncodingError("Empty audio stream received.")
 
             if expect_wav:
-                _validate_wav_bytes(body)
+                body = _validate_wav_bytes(body)
 
             return body
         except (

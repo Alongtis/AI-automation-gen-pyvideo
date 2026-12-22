@@ -1,9 +1,9 @@
 ---
 name: news-bot-social-oauth
-description: จัดการการเชื่อมต่อ OAuth และแก้ปัญหาการโพสต์วิดีโอขึ้น Facebook Reels, YouTube Shorts และ TikTok ในโปรเจค news-video-bot
+description: จัดการการเชื่อมต่อ OAuth และแก้ปัญหาการโพสต์วิดีโอขึ้น Facebook Reels, YouTube Shorts และ TikTok ในโปรเจค news-python-video-bot
 ---
 
-# Social OAuth & Publishing Rules (`news-video-bot`)
+# Social OAuth & Publishing Rules (`news-python-video-bot`)
 
 ## กฎเหล็ก (Strict Rules — ห้ามฝ่าฝืนเด็ดขาด)
 1. **ต้องสรุปแผนและถามยืนยันก่อนลงมือทำเสมอ** — ห้ามแก้ไขไฟล์หรือรันคำสั่งโดยไม่ถามผู้ใช้ก่อน
@@ -21,11 +21,11 @@ description: จัดการการเชื่อมต่อ OAuth แล
    - ระบบแลก User token เป็น Page token ผ่าน `_resolve_facebook_page_credentials` ใน `src/publisher.py`
 2. **YouTube Shorts:**
    - ใช้ Google Cloud OAuth client แบบ **Desktop app** + เปิด YouTube Data API v3
-   - รันขอ token ผ่าน `docker compose run --rm news-video-bot python -m src.oauth_helper youtube`
+   - รันขอ token ผ่าน `docker compose run --rm news-python-video-bot python -m src.oauth_helper youtube`
    - โปรเจกต์ที่ยังไม่ผ่าน audit อัปโหลดได้เฉพาะ `private`
 3. **TikTok:**
    - ใช้ Content Posting API (Direct Post) + scope `video.publish` + redirect URI แบบ `https`
-   - รันขอ token ผ่าน `docker compose run --rm news-video-bot python -m src.oauth_helper tiktok`
+   - รันขอ token ผ่าน `docker compose run --rm news-python-video-bot python -m src.oauth_helper tiktok`
    - Refresh token ที่หมุนใหม่จะถูกบันทึกใน `data/tiktok_token.json` และระบบจะลด privacy เป็น `SELF_ONLY` อัตโนมัติหากยังไม่ผ่าน audit
 
 ## ขั้นตอนปิดงานทุกครั้ง

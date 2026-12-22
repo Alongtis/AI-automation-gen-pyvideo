@@ -288,7 +288,7 @@ class JobRunner:
 
             if runtime == "docker":
                 docker_bin = shutil.which("docker") or "docker"
-                cmd = [docker_bin, "compose", "run", "--rm", "news-video-bot", "python", *py_args]
+                cmd = [docker_bin, "compose", "run", "--rm", "news-python-video-bot", "python", *py_args]
             else:
                 cmd = [sys.executable, *py_args]
 

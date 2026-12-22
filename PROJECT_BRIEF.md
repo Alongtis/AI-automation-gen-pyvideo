@@ -1,4 +1,4 @@
-# Project Specification: Automated News-to-Social Video Pipeline (`news-video-bot`)
+# Project Specification: Automated News-to-Social Video Pipeline (`news-python-video-bot`)
 
 ## 1. Objective & Architecture
 Build a production-ready, containerized Python automation system that periodically fetches news from an RSS feed, generates a Thai short-form video script using a configurable OpenAI-compatible LLM API (supports OpenAI, OpenRouter, Ollama, Groq, etc.), synthesizes voiceover audio, renders a vertical (9:16) video with subtitles, and either sends it to a Discord channel for human review or publishes it directly to social media platforms.
@@ -27,7 +27,7 @@ Build a production-ready, containerized Python automation system that periodical
 
 ## 3. Directory Structure
 ```text
-news-video-bot/
+news-python-video-bot/
 ├── .env                  # [GITIGNORED] Actual secrets and runtime config
 ├── .env.example          # [TRACKED] Template for all environment variables
 ├── .gitignore            # [TRACKED] Ignore secrets, media outputs, and state files

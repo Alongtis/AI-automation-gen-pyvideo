@@ -465,6 +465,35 @@ class TestDeepSeekTTSAndAudioPolish(unittest.TestCase):
         self.assertEqual(mock_post.call_count, 3)
         self.assertEqual(data, valid_wav)
 
+    def test_deepseek_streaming_wav_with_ffffffff_sentinel_is_accepted_and_patched(self) -> None:
+        valid_wav = _make_test_wav_bytes(duration_sec=0.4)
+        streaming_buf = bytearray(valid_wav)
+        # Simulate DeepSeek streaming WAV header (0xFFFFFFFF in RIFF & data chunk sizes)
+        struct.pack_into("<I", streaming_buf, 4, 0xFFFFFFFF)
+        data_idx = streaming_buf.index(b"data")
+        struct.pack_into("<I", streaming_buf, data_idx + 4, 0xFFFFFFFF)
+        streaming_wav = bytes(streaming_buf)
+
+        resp_stream = MagicMock()
+        resp_stream.status_code = 200
+        resp_stream.headers = {}
+        resp_stream.iter_content.return_value = [streaming_wav[:2048], streaming_wav[2048:]]
+
+        with patch("src.tts.requests.post", return_value=resp_stream):
+            normalized = _post_stream_bytes_with_retry(
+                "https://tts.deepseek.example/tools/tts",
+                headers={"Authorization": "Bearer test"},
+                json_payload={"text": "test", "voice_id": "stella", "format": "wav", "filter_markdown": True},
+                timeout=15,
+                provider_label="deepseek",
+                expect_wav=True,
+            )
+
+        self.assertEqual(len(normalized), len(valid_wav))
+        with wave.open(io.BytesIO(normalized), "rb") as wf:
+            self.assertGreater(wf.getnframes(), 0)
+            self.assertEqual(wf.getframerate(), 22050)
+
     def test_concat_silence_gap_polish_and_real_duration_measurement(self) -> None:
         self.assertIn("acompressor=", AUDIO_POLISH_FILTER)
         self.assertIn("equalizer=", AUDIO_POLISH_FILTER)

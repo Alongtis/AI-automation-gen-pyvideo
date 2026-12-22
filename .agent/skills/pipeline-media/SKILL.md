@@ -1,9 +1,9 @@
 ---
 name: news-bot-pipeline-media
-description: ปรับปรุงและดีบักขั้นตอนดึงข่าว เขียนสคริปต์ LLM สร้างเสียง TTS และเรนเดอร์วิดีโอ Remotion ในโปรเจค news-video-bot
+description: ปรับปรุงและดีบักขั้นตอนดึงข่าว เขียนสคริปต์ LLM สร้างเสียง TTS และเรนเดอร์วิดีโอ Remotion ในโปรเจค news-python-video-bot
 ---
 
-# Content & Media Pipeline Rules (`news-video-bot`)
+# Content & Media Pipeline Rules (`news-python-video-bot`)
 
 ## กฎเหล็ก (Strict Rules — ห้ามฝ่าฝืนเด็ดขาด)
 1. **ต้องสรุปแผนและถามยืนยันก่อนลงมือทำเสมอ** — ห้ามแก้ไขไฟล์ ลบไฟล์ หรือรันคำสั่งโดยไม่ถามผู้ใช้ก่อน

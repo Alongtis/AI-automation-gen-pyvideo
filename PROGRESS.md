@@ -1,4 +1,4 @@
-# PROGRESS — news-video-bot
+# PROGRESS — news-python-video-bot
 
 > สรุปสถานะสำหรับเริ่มงานรอบถัดไป อ่านไฟล์นี้ก่อน แล้วเปิดไฟล์ต้นฉบับเฉพาะส่วนที่ต้องแก้
 > กฎเหล็ก: ห้ามอ่าน/เปิดไฟล์ `.env` และห้ามรันโค้ดหรือติดตั้ง dependency บนเครื่อง Host โดยตรง — ต้องรันผ่าน Docker เท่านั้น
@@ -32,11 +32,11 @@ docker compose build
 docker compose up -d web-ui
 
 # ทดสอบ Unit Tests ใน Docker
-docker compose run --rm news-video-bot python -m unittest discover -s tests -v
+docker compose run --rm news-python-video-bot python -m unittest discover -s tests -v
 
 # ทดสอบ --dry-run ใน Docker (สร้างวิดีโอ Remotion 6 ฉากโดยไม่ยิง API)
-docker compose run --rm news-video-bot python -m src.main --dry-run
+docker compose run --rm news-python-video-bot python -m src.main --dry-run
 
 # รันจริง 1 รอบใน Docker
-docker compose run --rm news-video-bot python -m src.main --once
+docker compose run --rm news-python-video-bot python -m src.main --once
 ```

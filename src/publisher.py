@@ -114,7 +114,7 @@ def _build_discord_payload(
         "description": caption_block,
         "color": 0x3B82F6,
         "fields": fields,
-        "footer": {"text": f"news-video-bot • {media.video_path.name}"[:2048]},
+        "footer": {"text": f"news-python-video-bot • {media.video_path.name}"[:2048]},
     }
     if news.link and news.link.startswith(("http://", "https://")) and len(news.link) <= 2000:
         embed["url"] = news.link

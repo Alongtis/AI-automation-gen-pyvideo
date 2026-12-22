@@ -1,4 +1,4 @@
-# Automated News-to-Social Video Pipeline (`news-video-bot`)
+# Automated News-to-Social Video Pipeline (`news-python-video-bot`)
 
 Production-ready, containerized Python automation system that periodically fetches news from an RSS feed, generates a TTS-friendly Thai short-form video script using any OpenAI-compatible LLM API, synthesizes voiceover audio, renders a vertical (`9:16`) video with burned-in subtitles, and either sends it to a Discord channel for review or publishes it directly to social media.
 
@@ -53,7 +53,7 @@ docker compose up -d --build
 docker compose logs -f
 
 # Run a single one-off cycle manually
-docker compose run --rm news-video-bot python -m src.main --once
+docker compose run --rm news-python-video-bot python -m src.main --once
 
 # Stop cleanly (triggers SIGTERM graceful shutdown)
 docker compose down
@@ -86,8 +86,8 @@ news item is marked as seen, and a summary (✅/❌ per platform) is sent to Dis
 Run the helper inside Docker:
 
 ```bash
-docker compose run --rm news-video-bot python -m src.oauth_helper youtube
-docker compose run --rm news-video-bot python -m src.oauth_helper tiktok
+docker compose run --rm news-python-video-bot python -m src.oauth_helper youtube
+docker compose run --rm news-python-video-bot python -m src.oauth_helper tiktok
 ```
 
 > **Platform limits:** Google API projects that haven't passed YouTube's audit upload as
@@ -122,7 +122,7 @@ python -m src.main
 ## Project Structure
 
 ```text
-news-video-bot/
+news-python-video-bot/
 ├── .env                  # [GITIGNORED] Actual secrets and runtime config
 ├── .env.example          # Environment variable template with comments
 ├── .gitignore            # Ignores .env, data/, output/, __pycache__/, *.log

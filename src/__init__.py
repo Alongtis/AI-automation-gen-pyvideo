@@ -1,1 +1,1 @@
-"""Automated News-to-Social Video Pipeline (news-video-bot)."""
+"""Automated News-to-Social Video Pipeline (news-python-video-bot)."""

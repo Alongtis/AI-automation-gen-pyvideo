@@ -145,7 +145,7 @@ def build_dry_run_script() -> VideoScript:
 
 def run_dry_run(config: AppConfig) -> int:
     """Execute a local Remotion render using the built-in 6-scene mock storyboard."""
-    logger.info("=== Starting news-video-bot DRY-RUN (zero external API calls) ===")
+    logger.info("=== Starting news-python-video-bot DRY-RUN (zero external API calls) ===")
     mock_script = build_dry_run_script()
     try:
         media = generate_media(
@@ -216,7 +216,7 @@ def run_pipeline_cycle(
     """Run one complete ingestion-to-publish cycle."""
     from src.fetcher import fetch_unseen_news
 
-    logger.info("=== Starting news-video-bot pipeline cycle ===")
+    logger.info("=== Starting news-python-video-bot pipeline cycle ===")
 
     try:
         news_items = fetch_unseen_news(config)
@@ -277,7 +277,7 @@ def run_scheduler(
 
     interval_seconds = config.run_interval_minutes * 60
     logger.info(
-        "news-video-bot started | interval=%dm | max_news=%d | llm=%s | tts=%s | image=%s | video=%s | approval=%s",
+        "news-python-video-bot started | interval=%dm | max_news=%d | llm=%s | tts=%s | image=%s | video=%s | approval=%s",
         config.run_interval_minutes,
         config.max_news_per_run,
         config.llm_model,
@@ -299,12 +299,12 @@ def run_scheduler(
         )
         shutdown_event.wait(timeout=interval_seconds)
 
-    logger.info("news-video-bot shut down cleanly.")
+    logger.info("news-python-video-bot shut down cleanly.")
 
 
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Automated News-to-Social Video Pipeline (news-video-bot)"
+        description="Automated News-to-Social Video Pipeline (news-python-video-bot)"
     )
     parser.add_argument(
         "--once",

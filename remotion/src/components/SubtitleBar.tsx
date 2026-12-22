@@ -135,8 +135,7 @@ export const SubtitleBar: React.FC<SubtitleBarProps> = ({
           borderRadius: 24,
           padding: '16px 26px',
           maxWidth: '100%',
-          boxShadow: '0 14px 36px rgba(0, 0, 0, 0.5)',
-          backdropFilter: 'blur(12px)',
+          boxShadow: '0 14px 36px rgba(0, 0, 0, 0.48)',
         }}
       >
         <div

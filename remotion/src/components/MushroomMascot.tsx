@@ -161,8 +161,7 @@ export const MushroomMascot: React.FC<MushroomMascotProps> = ({
 
   const enterY = interpolate(enter, [0, 1], [48, 0]);
   const enterScale = interpolate(enter, [0, 1], [0.85, 1]);
-  const glowColor = currentMood === 'excited' ? THEME_COLORS.primary : THEME_COLORS.accent;
-  const filterShadow = `drop-shadow(0 12px 24px rgba(11, 22, 38, 0.78)) drop-shadow(0 0 ${isSpeaking ? 14 : 7}px ${glowColor}52)`;
+  const filterShadow = 'drop-shadow(0 10px 18px rgba(0, 0, 0, 0.55))';
 
   const horizontalPos: React.CSSProperties =
     side === 'right' ? {right: 96} : {left: 32};

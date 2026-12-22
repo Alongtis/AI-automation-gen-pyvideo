@@ -80,6 +80,7 @@ def render_remotion_video(
         f"--width={width}",
         f"--height={height}",
         "--codec=h264",
+        "--x264-preset=veryfast",
         "--pixel-format=yuv420p",
         "--audio-codec=aac",
         "--log=error",
@@ -95,13 +96,14 @@ def render_remotion_video(
         output_path.name,
     )
 
+    effective_timeout = max(int(config.video_timeout_sec), 600)
     try:
         proc = subprocess.run(
             cmd,
             cwd=str(REMOTION_DIR),
             capture_output=True,
             text=True,
-            timeout=config.video_timeout_sec,
+            timeout=effective_timeout,
         )
     except FileNotFoundError as exc:
         raise VideoRenderError(
@@ -109,7 +111,7 @@ def render_remotion_video(
         ) from exc
     except subprocess.TimeoutExpired as exc:
         raise VideoRenderError(
-            f"Remotion render timed out after {config.video_timeout_sec}s."
+            f"Remotion render timed out after {effective_timeout}s."
         ) from exc
     finally:
         if public_job_dir.exists():

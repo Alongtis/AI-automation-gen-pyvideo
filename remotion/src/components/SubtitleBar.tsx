@@ -119,7 +119,7 @@ export const SubtitleBar: React.FC<SubtitleBarProps> = ({
         position: 'absolute',
         left: 56,
         right: 100, // Safe zone for TikTok/Reels/Shorts right-side buttons
-        bottom: 132, // Clears platform bottom bar and sits cleanly below MushroomMascot
+        bottom: 300, // Raised clear of Reels/Shorts/TikTok bottom caption & controls
         display: 'flex',
         justifyContent: 'center',
         pointerEvents: 'none',

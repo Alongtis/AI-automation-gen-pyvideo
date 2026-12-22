@@ -66,7 +66,7 @@ export const MushroomMascot: React.FC<MushroomMascotProps> = ({
   durationInFrames = 90,
   visible = true,
   side = 'left',
-  size = 216,
+  size = 208,
 }) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
@@ -171,7 +171,7 @@ export const MushroomMascot: React.FC<MushroomMascotProps> = ({
       style={{
         position: 'absolute',
         ...horizontalPos,
-        bottom: 248,
+        bottom: 415,
         width: size,
         height: size,
         pointerEvents: 'none',

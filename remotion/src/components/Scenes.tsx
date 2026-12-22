@@ -58,10 +58,10 @@ const AnimatedSceneStage: React.FC<{
     <div
       style={{
         position: 'absolute',
-        top: 152,
+        top: 138,
         left: 56,
         right: 100,
-        bottom: showMascot ? 476 : 272,
+        bottom: showMascot ? 625 : 425,
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'center',
@@ -239,7 +239,7 @@ const NewsImageCard: React.FC<{
   theme: ThemePalette;
   height?: number;
   label?: string;
-}> = ({imageSrc, theme, height = 270, label = 'ภาพประกอบข่าว'}) => {
+}> = ({imageSrc, theme, height = 440, label = 'ภาพประกอบข่าว'}) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   if (!imageSrc) return null;
@@ -295,6 +295,7 @@ const NewsImageCard: React.FC<{
           width: '100%',
           height: '100%',
           objectFit: 'cover',
+          objectPosition: 'center 20%',
           transform: `scale(${kenBurnsScale}) translateX(${kenBurnsPanX}px)`,
         }}
       />
@@ -410,7 +411,7 @@ export const HeroChipsScene: React.FC<
       durationInFrames={durationInFrames}
       alignItems="flex-start"
     >
-      <NewsImageCard imageSrc={imageSrc} theme={theme} height={290} />
+      <NewsImageCard imageSrc={imageSrc} theme={theme} height={440} />
       <EmphasisPill text={emphasis} theme={theme} />
 
       {data.badge ? (
@@ -527,7 +528,7 @@ export const NumberedListScene: React.FC<
 
   return (
     <AnimatedSceneStage showMascot={showMascot} durationInFrames={durationInFrames}>
-      {showImage ? <NewsImageCard imageSrc={imageSrc} theme={theme} height={190} /> : null}
+      {showImage ? <NewsImageCard imageSrc={imageSrc} theme={theme} height={300} /> : null}
       <EmphasisPill text={emphasis} theme={theme} />
       <SceneHeading title={data.title || 'ประเด็นสำคัญ'} theme={theme} compact={isDense} />
       <SubBeatStrip count={items.length} activeIndex={activeIdx} theme={theme} />
@@ -889,7 +890,7 @@ export const ChecklistScene: React.FC<
 
   return (
     <AnimatedSceneStage showMascot={showMascot} durationInFrames={durationInFrames}>
-      {showImage ? <NewsImageCard imageSrc={imageSrc} theme={theme} height={190} /> : null}
+      {showImage ? <NewsImageCard imageSrc={imageSrc} theme={theme} height={300} /> : null}
       <EmphasisPill text={emphasis} theme={theme} />
       <SceneHeading title={data.title || 'สรุปประเด็นสำคัญ'} theme={theme} compact={isDense} />
       <SubBeatStrip count={items.length} activeIndex={activeIdx} theme={theme} />
@@ -980,7 +981,7 @@ export const QuoteCardScene: React.FC<
 
   return (
     <AnimatedSceneStage showMascot={showMascot} durationInFrames={durationInFrames}>
-      <NewsImageCard imageSrc={imageSrc} theme={theme} height={280} />
+      <NewsImageCard imageSrc={imageSrc} theme={theme} height={440} />
       <EmphasisPill text={emphasis} theme={theme} />
 
       <div

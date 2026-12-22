@@ -27,13 +27,21 @@ import requests
 
 from src.config import AppConfig
 from src.scripter import VideoScript
+from src.tts import (
+    DEFAULT_SCENE_SILENCE_GAP_SEC,
+    TTSError,
+    concat_and_polish_scene_audios,
+    polish_audio_file,
+    probe_audio_duration,
+    synthesize_speech,
+)
 from src.video_provider import VideoRenderError, render_video
 
 logger = logging.getLogger("media_gen")
 
 INTRO_DURATION_SEC = 2.0
 OUTRO_DURATION_SEC = 3.0
-SCENE_PADDING_SEC = 0.35
+SCENE_PADDING_SEC = DEFAULT_SCENE_SILENCE_GAP_SEC
 
 
 class MediaGenerationError(RuntimeError):
@@ -60,49 +68,6 @@ def _generate_unique_timestamp(output_dir: Path) -> str:
         candidate = f"{base}_{counter:02d}"
         counter += 1
     return candidate
-
-
-def probe_audio_duration(audio_path: Path, fallback_sec: float = 3.0) -> float:
-    """Measure exact audio duration in seconds via `wave` (for WAV) or `ffprobe`."""
-    if audio_path.suffix.lower() == ".wav":
-        try:
-            with wave.open(str(audio_path), "rb") as wf:
-                frames = wf.getnframes()
-                rate = wf.getframerate()
-                if rate > 0 and frames > 0:
-                    return frames / float(rate)
-        except (OSError, wave.Error):
-            pass
-
-    cmd = [
-        "ffprobe",
-        "-v",
-        "error",
-        "-show_entries",
-        "format=duration",
-        "-of",
-        "default=noprint_wrappers=1:nokey=1",
-        str(audio_path),
-    ]
-    try:
-        proc = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=15,
-            check=True,
-        )
-        duration = float(proc.stdout.strip())
-        if duration > 0:
-            return duration
-    except (OSError, ValueError, subprocess.SubprocessError) as exc:
-        logger.warning(
-            "Could not probe duration of %s (%s); falling back to %.2fs.",
-            audio_path.name,
-            exc,
-            fallback_sec,
-        )
-    return max(1.5, float(fallback_sec))
 
 
 def _write_dry_run_wav(target_path: Path, duration_sec: float = 2.6, freq_hz: float = 330.0) -> Path:
@@ -230,6 +195,7 @@ def generate_media(
                 )
 
         news_img_cursor = 0
+        raw_scene_audio_files: list[Path] = []
 
         for idx, scene in enumerate(script.scenes, start=1):
             if dry_run:
@@ -237,17 +203,24 @@ def generate_media(
                 audio_file = job_dir / audio_filename
                 # Slight pitch variation per scene so transitions are audible
                 _write_dry_run_wav(audio_file, duration_sec=2.8, freq_hz=260.0 + idx * 35.0)
+                raw_scene_audio_files.append(audio_file)
             else:
-                from src.tts import TTSError, synthesize_speech
-
+                raw_ext = "wav" if config.tts_provider == "deepseek" else config.tts_format
+                raw_audio_file = job_dir / f"scene_{idx}_raw.{raw_ext}"
                 audio_filename = f"scene_{idx}.{config.tts_format}"
                 audio_file = job_dir / audio_filename
                 try:
-                    synthesize_speech(scene.narration, audio_file, config)
+                    synthesize_speech(scene.narration, raw_audio_file, config)
+                    polish_audio_file(
+                        raw_audio_file,
+                        audio_file,
+                        audio_format=config.tts_format,
+                    )
                 except TTSError as exc:
                     raise MediaGenerationError(
                         f"Scene {idx} TTS failed: {exc}"
                     ) from exc
+                raw_scene_audio_files.append(raw_audio_file)
 
             if primary_audio_path is None:
                 primary_audio_path = audio_file
@@ -307,6 +280,21 @@ def generate_media(
                 }
             )
 
+        combined_voiceover_sec: Optional[float] = None
+        if not dry_run and raw_scene_audio_files:
+            combined_audio_file = job_dir / f"voiceover_combined.{config.tts_format}"
+            try:
+                primary_audio_path, combined_voiceover_sec = concat_and_polish_scene_audios(
+                    raw_scene_audio_files,
+                    combined_audio_file,
+                    silence_gap_sec=SCENE_PADDING_SEC,
+                    audio_format=config.tts_format,
+                )
+            except TTSError as exc:
+                raise MediaGenerationError(
+                    f"Combined scene audio concat/polish failed: {exc}"
+                ) from exc
+
         props: dict[str, Any] = {
             "theme": script.theme,
             "theme_id": script.theme,
@@ -336,7 +324,10 @@ def generate_media(
         except (VideoRenderError, NotImplementedError) as exc:
             raise MediaGenerationError(str(exc)) from exc
 
-        total_duration = INTRO_DURATION_SEC + total_scene_sec + OUTRO_DURATION_SEC
+        measured_voiceover_sec = (
+            combined_voiceover_sec if combined_voiceover_sec is not None else total_scene_sec
+        )
+        total_duration = INTRO_DURATION_SEC + measured_voiceover_sec + OUTRO_DURATION_SEC
         return GeneratedMedia(
             timestamp=ts,
             audio_path=primary_audio_path or (job_dir / "scene_1.wav"),

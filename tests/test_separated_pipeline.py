@@ -4,12 +4,19 @@ pluggable Remotion/AI video registry, and Web UI `.env` helpers (zero network ca
 
 from __future__ import annotations
 
+import io
+import struct
 import tempfile
 import unittest
+import wave
 from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import requests
 
 from src.config import ConfigError, load_config
 from src.fetcher import (
+    NewsItem,
     _extract_google_news_article_id,
     _extract_images_from_soup,
     _extract_rss_images,
@@ -22,9 +29,22 @@ from src.scripter import (
     ALLOWLISTED_SCENE_TYPES,
     ALLOWLISTED_THEMES,
     PRIMARY_THEMES,
+    ScriptGenerationError,
+    _build_prompts,
+    has_markdown_or_emoji,
     lint_display_text,
     pick_non_repeating_theme,
     validate_and_build_script,
+    validate_storyboard_rules,
+)
+from src.tts import (
+    AUDIO_POLISH_FILTER,
+    DEEPSEEK_TTS_ALLOWED_FIELDS,
+    _build_deepseek_payload,
+    _post_stream_bytes_with_retry,
+    concat_and_polish_scene_audios,
+    polish_audio_file,
+    probe_audio_duration,
 )
 from src.video_provider import VIDEO_PROVIDER_REGISTRY, render_video
 from src.web_ui import parse_env_file, save_env_file
@@ -274,6 +294,203 @@ class TestNewsImageExtraction(unittest.TestCase):
             _parse_gnews_batchexecute_url(sample_body),
             "https://www.thairath.co.th/news/tech/12345",
         )
+
+
+def _make_test_wav_bytes(duration_sec: float = 0.4, sample_rate: int = 22050) -> bytes:
+    buf = io.BytesIO()
+    num_samples = int(sample_rate * duration_sec)
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(struct.pack("<" + "h" * num_samples, *([800] * num_samples)))
+    return buf.getvalue()
+
+
+class TestTTSInstructionsAndValidators(unittest.TestCase):
+    def test_build_prompts_injects_custom_tts_instructions(self) -> None:
+        env = _base_env()
+        env["TTS_INSTRUCTIONS"] = "อ่านข่าวแบบจังหวะกระชับ เว้นวรรคชัดเจน ห้ามใส่สัญลักษณ์พิเศษ"
+        cfg = load_config(environ=env, ensure_dirs=False, dry_run=False)
+        news = NewsItem(
+            item_id="news-1",
+            title="AI รุ่นใหม่เปิดตัว",
+            link="https://example.com/news/1",
+            published="2026-12-22",
+            summary="สรุปข่าว",
+            content="เนื้อหาข่าวแบบเต็ม",
+            used_full_text=True,
+        )
+        system_prompt, _ = _build_prompts(news, cfg)
+        self.assertIn("อ่านข่าวแบบจังหวะกระชับ เว้นวรรคชัดเจน ห้ามใส่สัญลักษณ์พิเศษ", system_prompt)
+
+    def test_validator_catches_markdown_emoji_chart_mismatch_and_mascot(self) -> None:
+        bad_payload = {
+            "theme_id": "emerald_fintech",
+            "badge": "AI",
+            "headline": "ทดสอบตัวตรวจบทข่าว",
+            "scenes": [
+                {
+                    "type": "hero_chips",
+                    "spoken_text": "ข่าวด่วน **แรงมาก** 🚀",
+                    "data": {"headline": "ข่าวด่วน"},
+                },
+                {
+                    "type": "stat_bars",
+                    "spoken_text": "ความเร็วเพิ่มขึ้น 85 เปอร์เซ็นต์",
+                    "show_mascot": True,
+                    "chart_values": [99],
+                    "data": {
+                        "title": "กราฟความเร็ว 85%",
+                        "stats": [{"label": "ความเร็ว", "value": "85%", "percent": 40}],
+                    },
+                },
+            ],
+            "outro": {"title": "จบข่าว", "cta": "กดติดตาม"},
+        }
+        violations = validate_storyboard_rules(bad_payload)
+        self.assertGreaterEqual(len(violations), 4)
+        self.assertTrue(any("markdown" in v.lower() or "emoji" in v.lower() for v in violations))
+        self.assertTrue(any("chart_values" in v for v in violations))
+        self.assertTrue(any("percent" in v for v in violations))
+        self.assertTrue(any("show_mascot" in v for v in violations))
+
+        with self.assertRaises(ScriptGenerationError):
+            validate_and_build_script(bad_payload, strict=True)
+
+        # Non-strict mode auto-fixes all issues cleanly
+        fixed = validate_and_build_script(bad_payload, strict=False)
+        self.assertFalse(has_markdown_or_emoji(fixed.scenes[0].spoken_text))
+        self.assertFalse(fixed.scenes[1].show_mascot)
+        self.assertEqual(fixed.scenes[1].data["stats"][0]["percent"], 85)
+
+    def test_validator_passes_clean_payload_with_matching_chart_values(self) -> None:
+        good_payload = {
+            "theme_id": "cobalt_minimal",
+            "badge": "TECH",
+            "headline": "สถิติการใช้งานเอไอปีนี้",
+            "scenes": [
+                {
+                    "type": "hero_chips",
+                    "spoken_text": "วันนี้พามาดูตัวเลขการใช้งานเอไอที่โตขึ้นอย่างรวดเร็ว",
+                    "show_mascot": True,
+                    "data": {"headline": "สถิติเอไอ"},
+                },
+                {
+                    "type": "stat_bars",
+                    "spoken_text": "องค์กรกว่า 75 เปอร์เซ็นต์เริ่มใช้งานจริงแล้ว",
+                    "show_mascot": False,
+                    "chart_values": [75],
+                    "data": {
+                        "title": "อัตราการใช้งาน 75%",
+                        "stats": [{"label": "องค์กรที่ใช้จริง", "value": "75%", "percent": 75}],
+                    },
+                },
+                {
+                    "type": "vs_compare",
+                    "spoken_text": "เทียบแบบเก่ากับแบบใหม่ชัดเจน",
+                    "show_mascot": False,
+                    "data": {},
+                },
+                {
+                    "type": "quote_card",
+                    "spoken_text": "สรุปคือต้องปรับตัวให้ทันเทคโนโลยีครับ",
+                    "show_mascot": True,
+                    "data": {"quote": "ปรับตัวให้ทัน"},
+                },
+            ],
+            "outro": {"title": "ติดตามเลย", "cta": "กดซับ"},
+        }
+        self.assertEqual(validate_storyboard_rules(good_payload), [])
+        script = validate_and_build_script(good_payload, strict=True)
+        self.assertFalse(script.scenes[1].show_mascot)
+        self.assertFalse(script.scenes[2].show_mascot)
+
+
+class TestDeepSeekTTSAndAudioPolish(unittest.TestCase):
+    def test_deepseek_payload_contains_only_supported_fields(self) -> None:
+        env = _base_env()
+        env["TTS_PROVIDER"] = "deepseek"
+        env["TTS_BASE_URL"] = "https://tts.deepseek.example"
+        env["TTS_VOICE"] = "stella"
+        env["TTS_INSTRUCTIONS"] = "do not send this to deepseek tts"
+        env["TTS_SPEED"] = "1.25"
+        cfg = load_config(environ=env, ensure_dirs=False, dry_run=False)
+
+        payload = _build_deepseek_payload("สวัสดีครับ", cfg)
+        self.assertEqual(set(payload.keys()), set(DEEPSEEK_TTS_ALLOWED_FIELDS))
+        self.assertEqual(payload["text"], "สวัสดีครับ")
+        self.assertEqual(payload["voice_id"], "stella")
+        self.assertEqual(payload["format"], "wav")
+        self.assertTrue(payload["filter_markdown"])
+
+    def test_deepseek_stream_retries_on_mid_stream_cut_and_truncated_wav(self) -> None:
+        valid_wav = _make_test_wav_bytes(duration_sec=0.35)
+        truncated_wav = valid_wav[:80]  # Valid RIFF header, but truncated mid-stream
+
+        resp_cut = MagicMock()
+        resp_cut.status_code = 200
+        resp_cut.headers = {}
+
+        def _raise_cut(*_a: object, **_k: object):
+            yield valid_wav[:32]
+            raise requests.exceptions.ChunkedEncodingError("stream broken mid-way")
+
+        resp_cut.iter_content.side_effect = _raise_cut
+
+        resp_trunc = MagicMock()
+        resp_trunc.status_code = 200
+        resp_trunc.headers = {"Content-Length": str(len(valid_wav))}
+        resp_trunc.iter_content.return_value = [truncated_wav]
+
+        resp_ok = MagicMock()
+        resp_ok.status_code = 200
+        resp_ok.headers = {"Content-Length": str(len(valid_wav))}
+        resp_ok.iter_content.return_value = [valid_wav[:1024], valid_wav[1024:]]
+
+        with patch("src.tts.requests.post", side_effect=[resp_cut, resp_trunc, resp_ok]) as mock_post, patch(
+            "src.tts.time.sleep"
+        ):
+            data = _post_stream_bytes_with_retry(
+                "https://tts.deepseek.example/tools/tts",
+                headers={"Authorization": "Bearer test"},
+                json_payload={"text": "test", "voice_id": "stella", "format": "wav", "filter_markdown": True},
+                timeout=15,
+                provider_label="deepseek",
+                expect_wav=True,
+            )
+
+        self.assertEqual(mock_post.call_count, 3)
+        self.assertEqual(data, valid_wav)
+
+    def test_concat_silence_gap_polish_and_real_duration_measurement(self) -> None:
+        self.assertIn("acompressor=", AUDIO_POLISH_FILTER)
+        self.assertIn("equalizer=", AUDIO_POLISH_FILTER)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            s1 = tmp_dir / "scene_1.wav"
+            s2 = tmp_dir / "scene_2.wav"
+            s1.write_bytes(_make_test_wav_bytes(duration_sec=0.5))
+            s2.write_bytes(_make_test_wav_bytes(duration_sec=0.5))
+
+            polished_s1 = polish_audio_file(s1, tmp_dir / "scene_1_polished.mp3", audio_format="mp3")
+            self.assertTrue(polished_s1.exists())
+            self.assertGreater(polished_s1.stat().st_size, 0)
+
+            combined_out = tmp_dir / "combined.mp3"
+            out_path, duration_sec = concat_and_polish_scene_audios(
+                [s1, s2],
+                combined_out,
+                silence_gap_sec=0.25,
+                audio_format="mp3",
+            )
+            self.assertEqual(out_path, combined_out)
+            self.assertTrue(combined_out.exists())
+            # 0.5s + 0.25s silence + 0.5s = ~1.25s (allow MP3 framing tolerance)
+            self.assertGreaterEqual(duration_sec, 1.15)
+            self.assertLessEqual(duration_sec, 1.50)
+            self.assertAlmostEqual(duration_sec, probe_audio_duration(combined_out), delta=0.05)
 
 
 if __name__ == "__main__":

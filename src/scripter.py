@@ -56,6 +56,10 @@ ALLOWLISTED_MOODS = (
 )
 
 FULLSCREEN_DATA_SCENE_TYPES = frozenset({"stat_bars", "vs_compare"})
+_FULLSCREEN_DATA_RAW_TYPES = frozenset(
+    {"stat_bars", "vs_compare", "table", "chart", "bar_chart", "data_table", "comparison_table"}
+)
+_NUMBER_TOKEN_PATTERN = re.compile(r"(?<![A-Za-z0-9_])(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)")
 
 _THAI_WEEKDAYS = (
     "วันจันทร์",
@@ -184,6 +188,12 @@ class StoryboardScene:
     show_mascot: bool = True
 
 
+    @property
+    def spoken_text(self) -> str:
+        """Alias for `narration` used by TTS-oriented storyboard schemas."""
+        return self.narration
+
+
 @dataclass(frozen=True)
 class OutroCard:
     """Validated Outro CTA card."""
@@ -249,6 +259,176 @@ def sanitize_voiceover_script(raw_text: str) -> str:
     cleaned = _MARKDOWN_AND_BRACKETS_PATTERN.sub(" ", cleaned)
     cleaned = lint_display_text(cleaned)
     return cleaned
+
+
+def has_markdown_or_emoji(text: str) -> bool:
+    """Return True if `text` contains any markdown symbols, brackets, URLs, or emojis."""
+    if not text:
+        return False
+    return bool(
+        _EMOJI_PATTERN.search(text)
+        or _MARKDOWN_AND_BRACKETS_PATTERN.search(text)
+        or _URL_PATTERN.search(text)
+    )
+
+
+def _extract_numeric_values(text: str) -> set[float]:
+    """Extract numeric tokens (e.g. '90%', '1,250', '3.5x') as floats."""
+    values: set[float] = set()
+    for match in _NUMBER_TOKEN_PATTERN.findall(text or ""):
+        try:
+            values.add(float(match.replace(",", "")))
+        except ValueError:
+            continue
+    return values
+
+
+def _collect_scene_text_for_number_check(raw_scene: dict[str, Any]) -> str:
+    """Collect display and spoken text fields from a scene (excluding `chart_values` itself)."""
+    parts: list[str] = []
+    for key in ("spoken_text", "narration", "voiceover", "emphasis", "title", "headline"):
+        val = raw_scene.get(key)
+        if isinstance(val, str) and val.strip():
+            parts.append(val)
+
+    data = raw_scene.get("data")
+    if isinstance(data, dict):
+        for key, val in data.items():
+            if key == "chart_values":
+                continue
+            if isinstance(val, str) and val.strip():
+                parts.append(val)
+            elif isinstance(val, list):
+                for entry in val:
+                    if isinstance(entry, str) and entry.strip():
+                        parts.append(entry)
+                    elif isinstance(entry, dict):
+                        for sub_k, sub_v in entry.items():
+                            if sub_k == "percent":
+                                continue
+                            if isinstance(sub_v, str) and sub_v.strip():
+                                parts.append(sub_v)
+    return " ".join(parts)
+
+
+def _extract_chart_value_numbers(raw_chart_values: Any) -> list[float]:
+    """Extract numeric entries from `chart_values` (list of numbers/dicts or dict)."""
+    nums: list[float] = []
+    if isinstance(raw_chart_values, list):
+        for entry in raw_chart_values:
+            if isinstance(entry, (int, float)) and not isinstance(entry, bool):
+                nums.append(float(entry))
+            elif isinstance(entry, str):
+                nums.extend(_extract_numeric_values(entry))
+            elif isinstance(entry, dict):
+                for key in ("value", "percent", "number", "amount"):
+                    val = entry.get(key)
+                    if isinstance(val, (int, float)) and not isinstance(val, bool):
+                        nums.append(float(val))
+                        break
+                    if isinstance(val, str):
+                        extracted = _extract_numeric_values(val)
+                        if extracted:
+                            nums.extend(sorted(extracted))
+                            break
+    elif isinstance(raw_chart_values, dict):
+        for val in raw_chart_values.values():
+            if isinstance(val, (int, float)) and not isinstance(val, bool):
+                nums.append(float(val))
+            elif isinstance(val, str):
+                nums.extend(_extract_numeric_values(val))
+    return nums
+
+
+def validate_storyboard_rules(payload: dict[str, Any]) -> list[str]:
+    """Validate strict storyboard rules on raw LLM JSON payload.
+
+    Checks:
+    1. `spoken_text` / `narration` contains no markdown or emoji.
+    2. Numbers in `chart_values` (and `stat_bars` percentage values) match the scene's text.
+    3. `show_mascot` is `false` on fullscreen chart/table scenes.
+    """
+    violations: list[str] = []
+    raw_scenes = payload.get("scenes")
+    if not isinstance(raw_scenes, list):
+        return violations
+
+    for idx, raw_scene in enumerate(raw_scenes, start=1):
+        if not isinstance(raw_scene, dict):
+            continue
+
+        # 1. spoken_text / narration must have no markdown or emoji
+        raw_spoken = str(
+            raw_scene.get("spoken_text")
+            or raw_scene.get("narration")
+            or raw_scene.get("voiceover")
+            or ""
+        ).strip()
+        if has_markdown_or_emoji(raw_spoken):
+            violations.append(
+                f"Scene {idx}: spoken_text/narration contains disallowed markdown, URL, or emoji."
+            )
+
+        data = raw_scene.get("data") if isinstance(raw_scene.get("data"), dict) else {}
+        raw_type = str(raw_scene.get("type") or "").strip().lower()
+        raw_chart_values = (
+            raw_scene.get("chart_values")
+            if raw_scene.get("chart_values") is not None
+            else data.get("chart_values")
+        )
+
+        # 2. chart_values & stat_bars numbers must match scene text
+        if raw_chart_values is not None:
+            chart_nums = _extract_chart_value_numbers(raw_chart_values)
+            text_nums = _extract_numeric_values(_collect_scene_text_for_number_check(raw_scene))
+            if chart_nums and text_nums:
+                for num in chart_nums:
+                    if not any(abs(num - t) < 1e-6 for t in text_nums):
+                        violations.append(
+                            f"Scene {idx}: chart_values entry {num:g} does not match numbers in scene text."
+                        )
+            elif chart_nums and not text_nums:
+                violations.append(
+                    f"Scene {idx}: chart_values has numeric entries {chart_nums} but scene text contains no matching numbers."
+                )
+
+        if raw_type == "stat_bars":
+            raw_stats = data.get("stats") or data.get("items")
+            if isinstance(raw_stats, list):
+                for s_idx, entry in enumerate(raw_stats, start=1):
+                    if not isinstance(entry, dict):
+                        continue
+                    val_str = str(entry.get("value") or entry.get("metric") or "").strip()
+                    pct_match = re.match(r"^(\d+(?:\.\d+)?)\s*%$", val_str)
+                    if pct_match and "percent" in entry:
+                        try:
+                            expected_pct = int(round(float(pct_match.group(1))))
+                            actual_pct = int(round(float(entry["percent"])))
+                            if expected_pct != actual_pct:
+                                violations.append(
+                                    f"Scene {idx} stat {s_idx}: percent={actual_pct} does not match value={val_str!r}."
+                                )
+                        except (TypeError, ValueError):
+                            violations.append(
+                                f"Scene {idx} stat {s_idx}: invalid numeric percent={entry.get('percent')!r}."
+                            )
+
+        # 3. show_mascot must be false on fullscreen chart/table scenes
+        is_fullscreen_data = (
+            raw_type in _FULLSCREEN_DATA_RAW_TYPES
+            or raw_chart_values is not None
+        )
+        if is_fullscreen_data:
+            raw_show = raw_scene.get("show_mascot")
+            is_true = raw_show is True or (
+                isinstance(raw_show, str) and raw_show.strip().lower() == "true"
+            )
+            if is_true:
+                violations.append(
+                    f"Scene {idx}: show_mascot must be false for fullscreen chart/table scene ({raw_type or 'chart'})."
+                )
+
+    return violations
 
 
 def append_style_prompt(prompt: str, style_prompt: str) -> str:
@@ -476,8 +656,17 @@ def validate_and_build_script(
     payload: dict[str, Any],
     image_style_prompt: str = "",
     last_theme_path: Optional[Path] = None,
+    *,
+    strict: bool = False,
 ) -> VideoScript:
     """Validate LLM storyboard JSON with strict allowlists, text lint, and safe fallbacks."""
+    rule_violations = validate_storyboard_rules(payload)
+    if rule_violations:
+        if strict:
+            raise ScriptGenerationError("; ".join(rule_violations))
+        for msg in rule_violations:
+            logger.warning("Storyboard rule auto-fixed: %s", msg)
+
     raw_theme = str(payload.get("theme_id") or payload.get("theme") or "").strip().lower()
     theme = pick_non_repeating_theme(raw_theme, last_theme_path=last_theme_path)
 
@@ -502,14 +691,20 @@ def validate_and_build_script(
             if not isinstance(raw_scene, dict):
                 continue
             narration = sanitize_voiceover_script(
-                str(raw_scene.get("narration") or raw_scene.get("voiceover") or "").strip()
+                str(
+                    raw_scene.get("spoken_text")
+                    or raw_scene.get("narration")
+                    or raw_scene.get("voiceover")
+                    or ""
+                ).strip()
             )
             if not narration:
                 continue
 
             requested_type = str(raw_scene.get("type") or "")
+            raw_type_lower = requested_type.strip().lower()
             resolved_type = _pick_non_repeating_type(requested_type, prev_type, idx)
-            if resolved_type != requested_type.strip().lower():
+            if resolved_type != raw_type_lower:
                 logger.warning(
                     "Scene %d adjusted type from %r to %r to satisfy allowlist / non-repeat rule.",
                     idx + 1,
@@ -541,15 +736,26 @@ def validate_and_build_script(
             raw_accent = str(raw_scene.get("accent_override") or "").strip()
             accent_override = raw_accent if _HEX_COLOR_PATTERN.match(raw_accent) else ""
 
+            raw_data_dict = raw_scene.get("data") if isinstance(raw_scene.get("data"), dict) else {}
+            has_chart_values = (
+                raw_scene.get("chart_values") is not None
+                or raw_data_dict.get("chart_values") is not None
+            )
+            is_fullscreen_data = (
+                resolved_type in FULLSCREEN_DATA_SCENE_TYPES
+                or raw_type_lower in _FULLSCREEN_DATA_RAW_TYPES
+                or has_chart_values
+            )
+
             raw_show_mascot = raw_scene.get("show_mascot")
             if isinstance(raw_show_mascot, bool):
                 show_mascot = raw_show_mascot
             elif isinstance(raw_show_mascot, str) and raw_show_mascot.strip().lower() in ("true", "false"):
                 show_mascot = raw_show_mascot.strip().lower() == "true"
             else:
-                show_mascot = resolved_type not in FULLSCREEN_DATA_SCENE_TYPES
+                show_mascot = not is_fullscreen_data
 
-            if resolved_type in FULLSCREEN_DATA_SCENE_TYPES:
+            if is_fullscreen_data:
                 show_mascot = False
 
             scenes.append(
@@ -657,14 +863,26 @@ def _build_prompts(news: NewsItem, config: AppConfig) -> tuple[str, str]:
         '6. "quote_card": { "tag": "KEY TAKEAWAY", "quote": "...", "author": "..." }\n\n'
         f"Target total spoken duration: ~{config.script_duration_sec} seconds. Tone: {config.script_tone}.\n"
         "STRICT RULES:\n"
-        "- NEVER include emojis, markdown (*, #, _, `, ~), URLs, or parentheses inside `narration`.\n"
+        "- NEVER include emojis, markdown (*, #, _, `, ~), URLs, or parentheses inside `spoken_text` or `narration`.\n"
         "- Double-check Thai spelling and NEVER glue random English words onto Thai words (no typos like 'ธนาคารlevels' or 'urzgent').\n"
-        "- In `stat_bars`, when `value` is a percentage (e.g. '90%'), `percent` MUST equal that exact number.\n"
+        "- In `stat_bars` or any `chart_values`, every number MUST match the numbers in the scene's text, and when `value` is a percentage (e.g. '90%'), `percent` MUST equal that exact number.\n"
+        "- Set `show_mascot` to `false` on all fullscreen chart/table/comparison scenes (`stat_bars`, `vs_compare`, or any scene with `chart_values`).\n"
         f"- {tts_rule}\n"
         "- Do NOT repeat the same `scene.type` in two consecutive scenes."
     )
 
-    system_prompt = f"{config.llm_system_prompt.strip()}{schema_instructions}"
+    tts_instructions_block = ""
+    if config.tts_instructions and config.tts_instructions.strip():
+        tts_instructions_block = (
+            "\n\nTTS & SPOKEN SCRIPT INSTRUCTIONS (follow strictly when writing each scene's `spoken_text` / `narration`):\n"
+            f"{config.tts_instructions.strip()}"
+        )
+
+    system_prompt = (
+        f"{config.llm_system_prompt.strip()}"
+        f"{tts_instructions_block}"
+        f"{schema_instructions}"
+    )
 
     news_content = (
         f"News Title: {news.title}\n"
@@ -737,6 +955,7 @@ def generate_script(
                 payload,
                 image_style_prompt=config.image_style_prompt,
                 last_theme_path=config.data_dir / "last_theme.json",
+                strict=(attempt == 1),
             )
             logger.info(
                 "Generated valid storyboard | theme=%s | scenes=%d (%s)",

@@ -15,9 +15,13 @@ Supported `TTS_PROVIDER` values:
 
 from __future__ import annotations
 
+import http.client
+import io
 import logging
+import struct
 import subprocess
 import time
+import wave
 from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape as xml_escape
@@ -31,6 +35,20 @@ logger = logging.getLogger("tts")
 _RETRYABLE_STATUS_CODES = frozenset({408, 429, 500, 502, 503, 504})
 _MAX_ATTEMPTS = 3
 _BASE_BACKOFF_SEC = 1.5
+
+DEEPSEEK_TTS_ALLOWED_FIELDS = frozenset({"text", "voice_id", "format", "filter_markdown"})
+
+MIN_SCENE_SILENCE_GAP_SEC = 0.15
+MAX_SCENE_SILENCE_GAP_SEC = 0.35
+DEFAULT_SCENE_SILENCE_GAP_SEC = 0.25
+
+# Gentle low-mid warmth + light compression + soft limiter to prevent clipping/distortion
+AUDIO_POLISH_FILTER = (
+    "equalizer=f=180:width_type=o:width=1.2:g=2.5,"
+    "equalizer=f=320:width_type=o:width=1.2:g=1.5,"
+    "acompressor=threshold=-18dB:ratio=2.2:attack=15:release=180:makeup=1.5,"
+    "alimiter=limit=0.95:attack=5:release=50"
+)
 
 
 class TTSError(RuntimeError):
@@ -303,6 +321,145 @@ def _synthesize_elevenlabs(text: str, audio_path: Path, config: AppConfig) -> No
     audio_path.write_bytes(resp.content)
 
 
+def _validate_wav_bytes(data: bytes) -> None:
+    """Validate that `data` is a complete, non-truncated PCM WAV stream."""
+    if len(data) < 44 or data[:4] != b"RIFF" or data[8:12] != b"WAVE":
+        raise TTSError("DeepSeek TTS returned invalid or truncated WAV header.")
+
+    declared_size = struct.unpack_from("<I", data, 4)[0] + 8
+    # Allow small padding variance, but catch truncated mid-stream cuts
+    if declared_size > 44 and len(data) + 16 < declared_size:
+        raise TTSError(
+            f"DeepSeek TTS WAV stream truncated (received {len(data)} bytes, header declared {declared_size})."
+        )
+
+    try:
+        with wave.open(io.BytesIO(data), "rb") as wf:
+            frames = wf.getnframes()
+            rate = wf.getframerate()
+            if frames <= 0 or rate <= 0:
+                raise TTSError("DeepSeek TTS returned zero-frame WAV audio.")
+    except (wave.Error, EOFError) as exc:
+        raise TTSError(f"DeepSeek TTS returned unreadable WAV stream: {exc}") from exc
+
+
+def _build_deepseek_payload(text: str, config: AppConfig) -> dict[str, Any]:
+    """Build payload containing strictly DeepSeek TTS supported fields only."""
+    raw_payload: dict[str, Any] = {
+        "text": text,
+        "voice_id": config.tts_voice or "stella",
+        "format": "wav",
+        "filter_markdown": True,
+    }
+    return {k: v for k, v in raw_payload.items() if k in DEEPSEEK_TTS_ALLOWED_FIELDS}
+
+
+def _post_stream_bytes_with_retry(
+    url: str,
+    *,
+    headers: dict[str, str],
+    timeout: int,
+    provider_label: str,
+    json_payload: dict[str, Any] | None = None,
+    expect_wav: bool = False,
+) -> bytes:
+    """Execute streaming HTTP POST and force retry on mid-stream cuts, truncation, or 429/5xx."""
+    last_error: Exception | None = None
+
+    for attempt in range(1, _MAX_ATTEMPTS + 1):
+        resp: requests.Response | None = None
+        try:
+            resp = requests.post(
+                url,
+                headers=headers,
+                json=json_payload,
+                timeout=timeout,
+                stream=True,
+            )
+
+            if resp.status_code in _RETRYABLE_STATUS_CODES:
+                body_preview = (resp.text or "")[:300]
+                if attempt < _MAX_ATTEMPTS:
+                    delay = _BASE_BACKOFF_SEC * (2 ** (attempt - 1))
+                    logger.warning(
+                        "%s TTS returned HTTP %d (attempt %d/%d): %s; retrying in %.1fs...",
+                        provider_label,
+                        resp.status_code,
+                        attempt,
+                        _MAX_ATTEMPTS,
+                        body_preview,
+                        delay,
+                    )
+                    time.sleep(delay)
+                    continue
+                raise TTSError(
+                    f"{provider_label} TTS failed with HTTP {resp.status_code} after "
+                    f"{_MAX_ATTEMPTS} attempts: {body_preview}"
+                )
+
+            if resp.status_code >= 400:
+                raise TTSError(
+                    f"{provider_label} TTS failed (HTTP {resp.status_code}): {(resp.text or '')[:300]}"
+                )
+
+            chunks: list[bytes] = []
+            for chunk in resp.iter_content(chunk_size=16384):
+                if chunk:
+                    chunks.append(chunk)
+            body = b"".join(chunks)
+
+            content_len_hdr = resp.headers.get("Content-Length")
+            if content_len_hdr and content_len_hdr.strip().isdigit():
+                expected_len = int(content_len_hdr.strip())
+                if len(body) < expected_len:
+                    raise requests.exceptions.ChunkedEncodingError(
+                        f"Stream interrupted: got {len(body)} of {expected_len} bytes."
+                    )
+
+            if not body:
+                raise requests.exceptions.ChunkedEncodingError("Empty audio stream received.")
+
+            if expect_wav:
+                _validate_wav_bytes(body)
+
+            return body
+        except (
+            requests.Timeout,
+            requests.exceptions.ChunkedEncodingError,
+            requests.exceptions.ConnectionError,
+            requests.RequestException,
+            http.client.IncompleteRead,
+            TTSError,
+        ) as exc:
+            # Do not retry deterministic 4xx client errors (except 408/429 handled above)
+            if isinstance(exc, TTSError) and "failed (HTTP 4" in str(exc):
+                raise
+            last_error = exc
+            if attempt < _MAX_ATTEMPTS:
+                delay = _BASE_BACKOFF_SEC * (2 ** (attempt - 1))
+                logger.warning(
+                    "%s TTS stream interrupted/invalid on attempt %d/%d (%s); retrying in %.1fs...",
+                    provider_label,
+                    attempt,
+                    _MAX_ATTEMPTS,
+                    exc,
+                    delay,
+                )
+                time.sleep(delay)
+                continue
+            raise TTSError(
+                f"{provider_label} TTS failed after {_MAX_ATTEMPTS} attempts: {exc}"
+            ) from exc
+        finally:
+            if resp is not None:
+                try:
+                    resp.close()
+                except Exception:
+                    pass
+
+    raise TTSError(f"{provider_label} TTS failed: {last_error}")
+
+
 def _synthesize_deepseek(text: str, audio_path: Path, config: AppConfig) -> None:
     """Synthesize speech via DeepSeek Tool API (`POST {TTS_BASE_URL}/tools/tts`)."""
     base = config.tts_base_url.rstrip("/")
@@ -311,22 +468,22 @@ def _synthesize_deepseek(text: str, audio_path: Path, config: AppConfig) -> None
         "Authorization": f"Bearer {config.tts_api_key}",
         "Content-Type": "application/json",
     }
-    payload = {
-        "text": text,
-        "voice_id": config.tts_voice or "stella",
-        "format": "wav",
-        "filter_markdown": True,
-    }
-    resp = _post_with_retry(
+    payload = _build_deepseek_payload(text, config)
+    wav_bytes = _post_stream_bytes_with_retry(
         tts_url,
         headers=headers,
         json_payload=payload,
         timeout=config.tts_timeout_sec,
         provider_label="deepseek",
+        expect_wav=True,
     )
 
+    if audio_path.suffix.lower() == ".wav":
+        audio_path.write_bytes(wav_bytes)
+        return
+
     tmp_wav = audio_path.with_suffix(".tmp.wav")
-    tmp_wav.write_bytes(resp.content)
+    tmp_wav.write_bytes(wav_bytes)
     try:
         proc = subprocess.run(
             [
@@ -358,6 +515,175 @@ def _synthesize_deepseek(text: str, audio_path: Path, config: AppConfig) -> None
                 tmp_wav.unlink()
             except OSError:
                 pass
+
+
+def probe_audio_duration(audio_path: Path, fallback_sec: float = 3.0) -> float:
+    """Measure real audio duration in seconds via `ffprobe` (with WAV stdlib fallback)."""
+    cmd = [
+        "ffprobe",
+        "-v",
+        "error",
+        "-show_entries",
+        "format=duration",
+        "-of",
+        "default=noprint_wrappers=1:nokey=1",
+        str(audio_path),
+    ]
+    try:
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=True,
+        )
+        duration = float(proc.stdout.strip())
+        if duration > 0:
+            return duration
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        if audio_path.suffix.lower() == ".wav":
+            try:
+                with wave.open(str(audio_path), "rb") as wf:
+                    frames = wf.getnframes()
+                    rate = wf.getframerate()
+                    if rate > 0 and frames > 0:
+                        return frames / float(rate)
+            except (OSError, wave.Error):
+                pass
+        logger.warning(
+            "Could not probe duration of %s (%s); falling back to %.2fs.",
+            audio_path.name,
+            exc,
+            fallback_sec,
+        )
+    return max(1.5, float(fallback_sec))
+
+
+def _codec_args_for_format(audio_format: str) -> list[str]:
+    fmt = (audio_format or "mp3").lower().lstrip(".")
+    if fmt == "wav":
+        return ["-codec:a", "pcm_s16le"]
+    if fmt == "aac":
+        return ["-codec:a", "aac", "-b:a", "192k"]
+    if fmt == "opus":
+        return ["-codec:a", "libopus", "-b:a", "128k"]
+    if fmt == "flac":
+        return ["-codec:a", "flac"]
+    return ["-codec:a", "libmp3lame", "-qscale:a", "2"]
+
+
+def polish_audio_file(
+    input_path: Path,
+    output_path: Path,
+    *,
+    audio_format: str = "mp3",
+    filter_chain: str = AUDIO_POLISH_FILTER,
+) -> Path:
+    """Apply gentle FFmpeg equalizer + compressor + limiter polish to a single audio file."""
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    in_resolved = input_path.resolve()
+    out_resolved = output_path.resolve()
+    same_path = in_resolved == out_resolved
+    target = output_path.with_suffix(f".polished{output_path.suffix}") if same_path else output_path
+
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-i",
+        str(in_resolved),
+        "-af",
+        filter_chain,
+        *_codec_args_for_format(audio_format),
+        str(target.resolve()),
+    ]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
+        if proc.returncode != 0:
+            raise TTSError(f"FFmpeg audio polish failed: {(proc.stderr or '')[-400:]}")
+    except FileNotFoundError as exc:
+        raise TTSError("ffmpeg binary not found in PATH; required for audio polish.") from exc
+
+    if same_path:
+        target.replace(output_path)
+    return output_path
+
+
+def concat_and_polish_scene_audios(
+    scene_audio_paths: list[Path],
+    output_path: Path,
+    *,
+    silence_gap_sec: float = DEFAULT_SCENE_SILENCE_GAP_SEC,
+    audio_format: str = "mp3",
+    filter_chain: str = AUDIO_POLISH_FILTER,
+) -> tuple[Path, float]:
+    """Concatenate per-scene audio files with short silence gaps, apply FFmpeg polish,
+    and measure the actual `duration_sec` of the combined audio file.
+    """
+    if not scene_audio_paths:
+        raise TTSError("Cannot concatenate empty list of scene audio files.")
+
+    clamped_gap = max(MIN_SCENE_SILENCE_GAP_SEC, min(MAX_SCENE_SILENCE_GAP_SEC, float(silence_gap_sec)))
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    cmd: list[str] = ["ffmpeg", "-y"]
+    for p in scene_audio_paths:
+        cmd.extend(["-i", str(p.resolve())])
+
+    filter_parts: list[str] = []
+    concat_inputs: list[str] = []
+    for idx in range(len(scene_audio_paths)):
+        filter_parts.append(
+            f"[{idx}:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=mono,"
+            f"aresample=44100[s{idx}]"
+        )
+        concat_inputs.append(f"[s{idx}]")
+        if idx < len(scene_audio_paths) - 1:
+            filter_parts.append(
+                f"anullsrc=r=44100:cl=mono:d={clamped_gap:.3f}[g{idx}]"
+            )
+            concat_inputs.append(f"[g{idx}]")
+
+    total_segments = len(concat_inputs)
+    filter_parts.append(
+        f"{''.join(concat_inputs)}concat=n={total_segments}:v=0:a=1[cat]"
+    )
+    filter_parts.append(f"[cat]{filter_chain}[out]")
+    filter_complex = ";".join(filter_parts)
+
+    cmd.extend(
+        [
+            "-filter_complex",
+            filter_complex,
+            "-map",
+            "[out]",
+            *_codec_args_for_format(audio_format),
+            str(output_path.resolve()),
+        ]
+    )
+
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        if proc.returncode != 0:
+            raise TTSError(
+                f"FFmpeg scene audio concat + polish failed: {(proc.stderr or '')[-400:]}"
+            )
+    except FileNotFoundError as exc:
+        raise TTSError(
+            "ffmpeg binary not found in PATH; required to concatenate and polish scene audio."
+        ) from exc
+
+    if not output_path.exists() or output_path.stat().st_size == 0:
+        raise TTSError(f"Combined polished audio file is missing or empty: {output_path}")
+
+    measured_duration = probe_audio_duration(output_path, fallback_sec=3.0)
+    logger.info(
+        "Combined %d scene audio(s) with %.2fs silence gaps + FFmpeg polish -> %s (duration_sec=%.2fs)",
+        len(scene_audio_paths),
+        clamped_gap,
+        output_path.name,
+        measured_duration,
+    )
+    return output_path, measured_duration
 
 
 def _synthesize_gtts(text: str, audio_path: Path, config: AppConfig) -> None:

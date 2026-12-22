@@ -99,8 +99,23 @@ class TestDynamicStoryboardValidation(unittest.TestCase):
             "badge": "NEWS",
             "headline": "ทดสอบมาสคอตเห็ดนักข่าว",
             "scenes": [
-                {"type": "hero_chips", "narration": "เปิดตัวข่าวใหญ่", "mood": "excited", "show_mascot": True, "data": {}},
-                {"type": "stat_bars", "narration": "ดูกราฟสถิติเต็มจอ", "mood": "surprised", "show_mascot": True, "data": {}},
+                {
+                    "type": "hero_chips",
+                    "narration": "เปิดตัวข่าวใหญ่",
+                    "mood": "normal",
+                    "beat_mood": "excited",
+                    "emphasis": "เร็วขึ้น 17 เท่า",
+                    "show_mascot": True,
+                    "data": {},
+                },
+                {
+                    "type": "stat_bars",
+                    "narration": "ดูกราฟสถิติเต็มจอ",
+                    "mood": "surprised",
+                    "beat_mood": "invalid_beat",
+                    "show_mascot": True,
+                    "data": {},
+                },
                 {"type": "vs_compare", "narration": "เปรียบเทียบตาราง", "mood": "invalid_mood", "data": {}},
                 {"type": "quote_card", "narration": "สรุปทิ้งท้าย", "mood": "surprised", "data": {"quote": "สุดยอด"}},
             ],
@@ -109,10 +124,13 @@ class TestDynamicStoryboardValidation(unittest.TestCase):
         script = validate_and_build_script(payload)
         for scene in script.scenes:
             self.assertIn(scene.mood, ALLOWLISTED_MOODS)
-        self.assertEqual(script.scenes[0].mood, "excited")
+        self.assertEqual(script.scenes[0].mood, "normal")
+        self.assertEqual(script.scenes[0].beat_mood, "excited")
+        self.assertEqual(script.scenes[0].emphasis, "เร็วขึ้น 17 เท่า")
         self.assertTrue(script.scenes[0].show_mascot)
         # Fullscreen chart/comparison scenes always hide mascot
         self.assertFalse(script.scenes[1].show_mascot)
+        self.assertEqual(script.scenes[1].beat_mood, "")
         self.assertFalse(script.scenes[2].show_mascot)
         self.assertEqual(script.scenes[2].mood, "normal")
         self.assertEqual(script.scenes[3].mood, "surprised")

@@ -50,6 +50,11 @@ const SceneRenderer: React.FC<{
   const isFullscreenDataScene = scene.type === 'stat_bars' || scene.type === 'vs_compare';
   const showMascot =
     typeof scene.show_mascot === 'boolean' ? scene.show_mascot : !isFullscreenDataScene;
+  const mascotSide = scene.mascot_side || 'left';
+  const beatMood = scene.beat_mood || undefined;
+  const moodChangeFrame = beatMood && beatMood !== (scene.mood || 'normal')
+    ? Math.round(totalFrames * 0.48)
+    : -1;
 
   const renderContent = () => {
     const commonProps = {
@@ -57,6 +62,8 @@ const SceneRenderer: React.FC<{
       durationInFrames: totalFrames,
       narration: scene.narration,
       imageSrc: scene.imageSrc,
+      emphasis: scene.emphasis,
+      showMascot,
     };
 
     switch (scene.type) {
@@ -135,9 +142,14 @@ const SceneRenderer: React.FC<{
 
       <MushroomMascot
         mood={scene.mood || 'normal'}
+        beatMood={beatMood}
+        moodChangeFrame={moodChangeFrame}
         isSpeaking={isSpeaking}
         volume={volume}
+        narration={scene.narration}
+        durationInFrames={totalFrames}
         visible={showMascot}
+        side={mascotSide}
       />
 
       <SubtitleBar

@@ -106,6 +106,8 @@ class StoryboardScene:
     data: dict[str, Any]
     image_prompt: str = ""
     mood: str = "normal"
+    beat_mood: str = ""
+    emphasis: str = ""
     show_mascot: bool = True
 
 
@@ -144,6 +146,8 @@ class VideoScript:
                     "narration": s.narration,
                     "data": s.data,
                     "mood": s.mood,
+                    "beat_mood": s.beat_mood,
+                    "emphasis": s.emphasis,
                     "show_mascot": s.show_mascot,
                 }
                 for s in self.scenes
@@ -450,6 +454,11 @@ def validate_and_build_script(
             raw_mood = str(raw_scene.get("mood") or "normal").strip().lower()
             resolved_mood = raw_mood if raw_mood in ALLOWLISTED_MOODS else "normal"
 
+            raw_beat_mood = str(raw_scene.get("beat_mood") or "").strip().lower()
+            resolved_beat_mood = raw_beat_mood if raw_beat_mood in ALLOWLISTED_MOODS else ""
+
+            emphasis = str(raw_scene.get("emphasis") or "").strip()[:48]
+
             raw_show_mascot = raw_scene.get("show_mascot")
             if isinstance(raw_show_mascot, bool):
                 show_mascot = raw_show_mascot
@@ -468,6 +477,8 @@ def validate_and_build_script(
                     data=normalized_data,
                     image_prompt=styled_img,
                     mood=resolved_mood,
+                    beat_mood=resolved_beat_mood,
+                    emphasis=emphasis,
                     show_mascot=show_mascot,
                 )
             )
@@ -550,7 +561,8 @@ def _build_prompts(news: NewsItem, config: AppConfig) -> tuple[str, str]:
         '  "hashtags": ["#AI", "#TechNews", ...]\n'
         "}\n\n"
         "Each scene object MUST have: `type`, `narration` (Thai voiceover for that scene), `data`, "
-        "`mood` (one of \"normal\", \"excited\", \"surprised\"), and `show_mascot` (boolean).\n"
+        "`mood` (one of \"normal\", \"excited\", \"surprised\"), `beat_mood` (optional second mood to shift into on the punchline/emphasis), "
+        "`emphasis` (short 2-5 word Thai/number highlight pill for that scene, e.g. \"เร็วขึ้น 17 เท่า\"), and `show_mascot` (boolean).\n"
         "Set `show_mascot` to `false` for fullscreen chart/table/comparison scenes (`stat_bars`, `vs_compare`), "
         "and `true` for presenter scenes (`hero_chips`, `numbered_list`, `checklist`, `quote_card`).\n"
         "Allowed `scene.type` values and their `data` schemas:\n"

@@ -37,7 +37,9 @@ def build_dry_run_script() -> VideoScript:
         StoryboardScene(
             type="hero_chips",
             narration="วงการเอไอสั่นสะเทือนอีกครั้ง เมื่อโมเดลรุ่นใหม่เปิดตัวพร้อมความเร็วที่เหนือกว่าเดิมหลายเท่า",
-            mood="excited",
+            mood="normal",
+            beat_mood="excited",
+            emphasis="เร็วขึ้น 17 เท่า",
             show_mascot=True,
             data={
                 "badge": "ข่าวใหญ่แห่งวงการ AI",
@@ -48,8 +50,10 @@ def build_dry_run_script() -> VideoScript:
         ),
         StoryboardScene(
             type="numbered_list",
-            narration="มาดูสี่จุดเด่นสำคัญที่ทำให้โมเดลนี้ถูกพูดถึงไปทั่วโลกกันครับ",
+            narration="มาดูสี่จุดเด่นสำคัญ หนึ่ง เข้าใจภาษาไทยเป็นธรรมชาติ สอง รองรับงานโค้ดและวิดีโอ สาม ต้นทุนลดลง และสี่ เชื่อมต่อเครื่องมือได้ทันทีครับ",
             mood="normal",
+            beat_mood="surprised",
+            emphasis="4 จุดเด่นเปลี่ยนเกม",
             show_mascot=True,
             data={
                 "title": "4 จุดเด่นที่เปลี่ยนเกมการทำงาน",

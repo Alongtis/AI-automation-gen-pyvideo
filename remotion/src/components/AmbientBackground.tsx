@@ -22,7 +22,7 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({theme, imag
   return (
     <AbsoluteFill
       style={{
-        background: `linear-gradient(165deg, ${theme.bgTop} 0%, ${theme.bgBottom} 100%)`,
+        background: `linear-gradient(165deg, #0B1626 0%, ${theme.bgBottom} 100%)`,
         overflow: 'hidden',
       }}
     >

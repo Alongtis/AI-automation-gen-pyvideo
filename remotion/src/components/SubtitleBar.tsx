@@ -70,12 +70,13 @@ export const SubtitleBar: React.FC<SubtitleBarProps> = ({
     <div
       style={{
         position: 'absolute',
-        left: 68,
-        right: 68,
-        bottom: 136, // Respects >= 64px safe margin + clears Reels/Shorts/TikTok bottom bar
+        left: 56,
+        right: 100, // Safe zone for TikTok/Reels/Shorts right-side buttons
+        bottom: 132, // Clears platform bottom bar and sits cleanly below MushroomMascot (bottom: 248)
         display: 'flex',
         justifyContent: 'center',
         pointerEvents: 'none',
+        zIndex: 30,
       }}
     >
       <div

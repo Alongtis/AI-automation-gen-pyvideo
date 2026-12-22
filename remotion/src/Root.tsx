@@ -16,8 +16,11 @@ export const DEFAULT_NEWS_VIDEO_PROPS: NewsVideoProps = {
     {
       type: 'hero_chips',
       narration: 'วงการเอไอสั่นสะเทือนอีกครั้ง เมื่อโมเดลรุ่นใหม่เปิดตัวพร้อมความเร็วที่เหนือกว่าเดิม',
-      mood: 'excited',
+      mood: 'normal',
+      beat_mood: 'excited',
+      emphasis: 'เร็วขึ้น 17 เท่า',
       show_mascot: true,
+      mascot_side: 'left',
       durationInFrames: 90,
       data: {
         badge: 'ข่าวใหญ่แห่งวงการ AI',
@@ -28,9 +31,12 @@ export const DEFAULT_NEWS_VIDEO_PROPS: NewsVideoProps = {
     },
     {
       type: 'numbered_list',
-      narration: 'มาดูสามจุดเด่นสำคัญที่เปลี่ยนเกมการทำงานกันครับ',
+      narration: 'มาดูสามจุดเด่นสำคัญ หนึ่ง เข้าใจภาษาไทยเป็นธรรมชาติ สอง รองรับงานโค้ดและวิดีโอ และสาม ต้นทุนลดลงชัดเจนครับ',
       mood: 'normal',
+      beat_mood: 'surprised',
+      emphasis: '3 จุดเด่นเปลี่ยนเกม',
       show_mascot: true,
+      mascot_side: 'left',
       durationInFrames: 90,
       data: {
         title: '3 จุดเด่นที่ต้องรู้',

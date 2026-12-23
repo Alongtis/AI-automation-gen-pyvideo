@@ -565,6 +565,39 @@ class TestPreRenderEditorPreview(unittest.TestCase):
             self.assertFalse(Path(manifest["video_path"]).exists())
             self.assertTrue(Path(manifest["job_dir"]).exists())
 
+    def test_save_pending_preview_serializes_news_item_fields(self) -> None:
+        import json
+        from src.fetcher import NewsItem
+        from src.main import _save_pending_preview, build_dry_run_script
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = load_config(
+                environ={"OUTPUT_DIR": tmp, "REQUIRE_RENDER_PREVIEW": "true"},
+                ensure_dirs=True,
+                dry_run=True,
+            )
+            news = NewsItem(
+                item_id="news-123",
+                title="AI News",
+                link="https://example.com/ai",
+                published="2026-12-24",
+                summary="Summary",
+                content="Full content",
+                used_full_text=True,
+                image_urls=("https://example.com/1.jpg",),
+            )
+            saved = _save_pending_preview(
+                cfg,
+                manifest={"timestamp": "t1", "dry_run": False, "props": {}},
+                script=build_dry_run_script(),
+                news=news,
+            )
+            data = json.loads(saved.read_text(encoding="utf-8"))
+            self.assertEqual(data["news"]["item_id"], "news-123")
+            self.assertEqual(data["news"]["content"], "Full content")
+            self.assertTrue(data["news"]["used_full_text"])
+            self.assertEqual(data["news"]["image_urls"], ["https://example.com/1.jpg"])
+
 
 if __name__ == "__main__":
     unittest.main()

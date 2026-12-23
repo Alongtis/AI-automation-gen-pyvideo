@@ -177,11 +177,13 @@ def _save_pending_preview(
             "scenes": [asdict(s) for s in script.scenes],
         },
         "news": {
+            "item_id": news.item_id,
             "title": news.title,
             "link": news.link,
-            "summary": news.summary,
             "published": news.published,
-            "source": news.source,
+            "summary": news.summary,
+            "content": news.content,
+            "used_full_text": news.used_full_text,
             "image_urls": list(news.image_urls),
         }
         if news is not None
@@ -278,11 +280,13 @@ def run_confirm_preview(config: AppConfig) -> int:
         from src.publisher import publish_or_request_approval
 
         news = NewsItem(
-            title=news_dict.get("title", ""),
-            link=news_dict.get("link", ""),
-            summary=news_dict.get("summary", ""),
-            published=news_dict.get("published", ""),
-            source=news_dict.get("source", ""),
+            item_id=str(news_dict.get("item_id") or news_dict.get("link") or ""),
+            title=str(news_dict.get("title", "")),
+            link=str(news_dict.get("link", "")),
+            published=str(news_dict.get("published", "")),
+            summary=str(news_dict.get("summary", "")),
+            content=str(news_dict.get("content", "")),
+            used_full_text=bool(news_dict.get("used_full_text", False)),
             image_urls=tuple(news_dict.get("image_urls") or ()),
         )
         scenes = tuple(StoryboardScene(**s) for s in script_dict.get("scenes", []))

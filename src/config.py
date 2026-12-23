@@ -260,6 +260,7 @@ class AppConfig:
     video_timeout_sec: int
     video_motion_prompt: str
     channel_name: str
+    require_render_preview: bool
 
     # 5. Approval (Discord) & Social Publishing
     require_approval: bool
@@ -457,6 +458,8 @@ def load_config(
     video_timeout_sec = _parse_optional_positive_int("VIDEO_TIMEOUT_SEC", 300, env, errors)
     video_motion_prompt = _get_prompt_str("VIDEO_MOTION_PROMPT", DEFAULT_VIDEO_MOTION_PROMPT, env)
     channel_name = _get_str("CHANNEL_NAME", env) or "ALONG TECH NEWS"
+    raw_preview = _get_str("REQUIRE_RENDER_PREVIEW", env).lower()
+    require_render_preview = raw_preview in {"true", "1", "yes", "on"}
 
     if not re.fullmatch(r"[1-9]\d*x[1-9]\d*", video_resolution):
         errors.append(
@@ -629,6 +632,7 @@ def load_config(
         video_timeout_sec=video_timeout_sec,
         video_motion_prompt=video_motion_prompt,
         channel_name=channel_name,
+        require_render_preview=require_render_preview,
         require_approval=require_approval,
         discord_webhook_url=discord_webhook_url,
         discord_mention_role_id=discord_mention_role_id,

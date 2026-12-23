@@ -524,5 +524,47 @@ class TestDeepSeekTTSAndAudioPolish(unittest.TestCase):
             self.assertAlmostEqual(duration_sec, probe_audio_duration(combined_out), delta=0.05)
 
 
+class TestPreRenderEditorPreview(unittest.TestCase):
+    def test_require_render_preview_config_toggle(self) -> None:
+        cfg_default = load_config(environ={}, ensure_dirs=False, dry_run=True)
+        self.assertFalse(cfg_default.require_render_preview)
+
+        cfg_on = load_config(
+            environ={"REQUIRE_RENDER_PREVIEW": "true"},
+            ensure_dirs=False,
+            dry_run=True,
+        )
+        self.assertTrue(cfg_on.require_render_preview)
+
+        cfg_off = load_config(
+            environ={"REQUIRE_RENDER_PREVIEW": "false"},
+            ensure_dirs=False,
+            dry_run=True,
+        )
+        self.assertFalse(cfg_off.require_render_preview)
+
+    def test_prepare_media_job_creates_manifest_without_rendering_mp4(self) -> None:
+        from src.main import build_dry_run_script
+        from src.media_gen import prepare_media_job
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = load_config(
+                environ={"OUTPUT_DIR": tmp, "REQUIRE_RENDER_PREVIEW": "true"},
+                ensure_dirs=True,
+                dry_run=True,
+            )
+            script = build_dry_run_script()
+            manifest = prepare_media_job(
+                script=script,
+                config=cfg,
+                timestamp="preview_unit",
+                dry_run=True,
+            )
+            self.assertEqual(manifest["timestamp"], "preview_unit")
+            self.assertEqual(len(manifest["props"]["scenes"]), 6)
+            self.assertFalse(Path(manifest["video_path"]).exists())
+            self.assertTrue(Path(manifest["job_dir"]).exists())
+
+
 if __name__ == "__main__":
     unittest.main()

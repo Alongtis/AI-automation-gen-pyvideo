@@ -19,6 +19,7 @@
 | อัปเดตกฎเหล็กใน `.agent/skills/` (ห้ามอ่าน `.env` + ห้ามรันบนเครื่อง Host ต้องผ่าน Docker เท่านั้น) | ✅ เสร็จแล้ว |
 | DeepSeek LLM/TTS & Audio Polish (`LLM_SYSTEM_PROMPT` + validator `spoken_text`/`chart_values`/`show_mascot` + DeepSeek TTS 4 ฟิลด์/stream retry + แยกฉากแทรก silence 0.25s + FFmpeg `equalizer`/`acompressor`/`alimiter` + วัด `duration_sec` จริง) | ✅ เสร็จแล้ว |
 | อัปเกรด Remotion Layout & Motion แบบ Bold Full-Width (`SplitHeroHeading` 2 บรรทัด 2 สี + การ์ดซ้อนเต็มจอ + ป้าย 1-2-3/ตัวเชื่อมเด้งตามจังหวะ + Segmented Progress Bar + การ์ดเฉลยพลิก `?` + คลื่นเสียง Audio Waveform 35 แท่งใต้ซับไตเติล) | ✅ เสร็จแล้ว |
+| ระบบพรีวิวตัดต่อก่อนเรนเดอร์บน Web UI (`REQUIRE_RENDER_PREVIEW` สวิตช์เปิด-ปิด + จอพรีวิว 9:16 จาก Remotion จริง + แถบ Timeline + เล่นเสียงพากย์จริง + Inspector แก้ธีม/ข้อความฉาก + ปุ่มยืนยันเรนเดอร์/ยกเลิก) | ✅ เสร็จแล้ว |
 | โพสต์ Facebook Reels / YouTube Shorts / TikTok / Discord Webhook (`src/publisher.py`) | ✅ คงไว้ครบถ้วน |
 
 ## 2. Pipeline และไฟล์หลัก

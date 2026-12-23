@@ -27,11 +27,13 @@ from typing import Any, Optional
 from urllib.parse import unquote, urlparse
 
 from src.config import ConfigError, PROJECT_ROOT, load_config
+from src.media_gen import PENDING_PREVIEW_FILENAME, build_preview_stills
 
 STATIC_DIR = Path(__file__).resolve().parent / "web_ui_static"
 ENV_PATH = PROJECT_ROOT / ".env"
 ENV_EXAMPLE_PATH = PROJECT_ROOT / ".env.example"
 OUTPUT_DIR = PROJECT_ROOT / "output"
+PENDING_PREVIEW_PATH = OUTPUT_DIR / PENDING_PREVIEW_FILENAME
 
 # Schema driving the tabbed UI form
 ENV_SCHEMA: list[dict[str, Any]] = [
@@ -123,6 +125,7 @@ ENV_SCHEMA: list[dict[str, Any]] = [
             {"key": "VIDEO_RESOLUTION", "label": "ความละเอียด (WxH)", "type": "text", "placeholder": "1080x1920"},
             {"key": "VIDEO_FPS", "label": "เฟรมเรต (FPS)", "type": "number"},
             {"key": "VIDEO_TIMEOUT_SEC", "label": "Timeout การเรนเดอร์ (วินาที)", "type": "number"},
+            {"key": "REQUIRE_RENDER_PREVIEW", "label": "แสดงพรีวิวตัดต่อและให้กดยืนยันก่อนเรนเดอร์", "type": "select", "options": ["false", "true"]},
             {"key": "VIDEO_BASE_URL", "label": "Video Base URL (AI Video ในอนาคต)", "type": "text"},
             {"key": "VIDEO_API_KEY", "label": "Video API Key (AI Video ในอนาคต)", "type": "secret"},
             {"key": "VIDEO_MODEL", "label": "Video Model (AI Video ในอนาคต)", "type": "text"},
@@ -274,7 +277,12 @@ class JobRunner:
                 "logs": list(self._logs),
             }
 
-    def start(self, action: str, runtime: str) -> tuple[bool, str]:
+    def start(
+        self,
+        action: str,
+        runtime: str,
+        require_preview: Optional[bool] = None,
+    ) -> tuple[bool, str]:
         with self._lock:
             if self._proc is not None and self._proc.poll() is None:
                 return False, "มีงานกำลังรันอยู่แล้ว กรุณารอให้เสร็จหรือกดหยุดก่อน"
@@ -283,6 +291,8 @@ class JobRunner:
                 py_args = ["-m", "src.main", "--dry-run"]
             elif action == "once":
                 py_args = ["-m", "src.main", "--once"]
+            elif action == "confirm-preview":
+                py_args = ["-m", "src.main", "--confirm-preview"]
             else:
                 return False, f"ไม่รู้จักคำสั่ง: {action}"
 
@@ -303,6 +313,8 @@ class JobRunner:
             env = dict(os.environ)
             env["PYTHONUNBUFFERED"] = "1"
             env["PYTHONIOENCODING"] = "utf-8"
+            if require_preview is not None:
+                env["REQUIRE_RENDER_PREVIEW"] = "true" if require_preview else "false"
 
             try:
                 self._proc = subprocess.Popen(
@@ -446,6 +458,27 @@ class WebUIHandler(BaseHTTPRequestHandler):
                     break
                 remaining -= len(chunk)
 
+    def _serve_preview_asset(self, rel_subpath: str) -> None:
+        clean_rel = unquote(rel_subpath).lstrip("/\\")
+        target = (OUTPUT_DIR / clean_rel).resolve()
+        out_root = OUTPUT_DIR.resolve()
+        try:
+            target.relative_to(out_root)
+        except ValueError:
+            self.send_error(HTTPStatus.FORBIDDEN, "Forbidden")
+            return
+        if not target.exists() or not target.is_file():
+            self.send_error(HTTPStatus.NOT_FOUND, "Preview asset not found")
+            return
+        content_type = mimetypes.guess_type(str(target))[0] or "application/octet-stream"
+        data = target.read_bytes()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
         path = parsed.path
@@ -487,6 +520,21 @@ class WebUIHandler(BaseHTTPRequestHandler):
 
         if path == "/api/videos":
             self._send_json({"videos": list_output_videos()})
+            return
+
+        if path == "/api/preview":
+            if not PENDING_PREVIEW_PATH.exists():
+                self._send_json({"pending": False, "payload": None})
+                return
+            try:
+                payload = json.loads(PENDING_PREVIEW_PATH.read_text(encoding="utf-8"))
+                self._send_json({"pending": True, "payload": payload})
+            except Exception as exc:
+                self._send_json({"pending": False, "error": str(exc)}, status=500)
+            return
+
+        if path.startswith("/preview-assets/"):
+            self._serve_preview_asset(path[len("/preview-assets/") :])
             return
 
         if path.startswith("/videos/"):
@@ -531,8 +579,58 @@ class WebUIHandler(BaseHTTPRequestHandler):
         if path == "/api/run":
             action = str(body.get("action") or "dry-run")
             runtime = str(body.get("runtime") or "local")
-            ok, msg = RUNNER.start(action=action, runtime=runtime)
+            req_preview = body.get("require_preview")
+            req_preview_bool = bool(req_preview) if isinstance(req_preview, bool) else None
+            ok, msg = RUNNER.start(action=action, runtime=runtime, require_preview=req_preview_bool)
             self._send_json({"ok": ok, "message": msg}, status=200 if ok else 409)
+            return
+
+        if path == "/api/preview/update":
+            if not PENDING_PREVIEW_PATH.exists():
+                self._send_json({"ok": False, "error": "ไม่พบงานพรีวิวที่รอการยืนยัน"}, status=404)
+                return
+            try:
+                payload = json.loads(PENDING_PREVIEW_PATH.read_text(encoding="utf-8"))
+                manifest = payload["manifest"]
+                updated_props = body.get("props")
+                if isinstance(updated_props, dict):
+                    manifest["props"] = updated_props
+                refresh_idx = body.get("refresh_clip_index")
+                only_idx = int(refresh_idx) if isinstance(refresh_idx, int) else None
+                cfg = load_config(dry_run=True, ensure_dirs=False)
+                build_preview_stills(manifest, cfg, only_clip_index=only_idx)
+                PENDING_PREVIEW_PATH.write_text(
+                    json.dumps(payload, ensure_ascii=False, indent=2),
+                    encoding="utf-8",
+                )
+                self._send_json({"ok": True, "payload": payload})
+            except Exception as exc:
+                self._send_json({"ok": False, "error": str(exc)}, status=500)
+            return
+
+        if path == "/api/preview/confirm":
+            if not PENDING_PREVIEW_PATH.exists():
+                self._send_json({"ok": False, "message": "ไม่พบงานพรีวิวที่รอการยืนยัน"}, status=404)
+                return
+            runtime = str(body.get("runtime") or "local")
+            ok, msg = RUNNER.start(action="confirm-preview", runtime=runtime)
+            self._send_json({"ok": ok, "message": msg}, status=200 if ok else 409)
+            return
+
+        if path == "/api/preview/cancel":
+            if PENDING_PREVIEW_PATH.exists():
+                try:
+                    payload = json.loads(PENDING_PREVIEW_PATH.read_text(encoding="utf-8"))
+                    manifest = payload.get("manifest") or {}
+                    job_dir_str = manifest.get("job_dir")
+                    if job_dir_str and not manifest.get("dry_run"):
+                        job_dir = Path(job_dir_str)
+                        if job_dir.exists() and job_dir.parent.resolve() == OUTPUT_DIR.resolve():
+                            shutil.rmtree(job_dir, ignore_errors=True)
+                except Exception:
+                    pass
+                PENDING_PREVIEW_PATH.unlink(missing_ok=True)
+            self._send_json({"ok": True, "message": "ยกเลิกงานพรีวิวเรียบร้อยแล้ว"})
             return
 
         if path == "/api/stop":

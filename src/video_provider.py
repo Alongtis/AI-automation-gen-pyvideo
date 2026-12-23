@@ -148,6 +148,148 @@ def render_remotion_video(
     return output_path
 
 
+def render_remotion_preview_stills(
+    *,
+    props: dict[str, Any],
+    previews_dir: Path,
+    work_dir: Path,
+    config: AppConfig,
+    job_id: str,
+    staged_files: dict[str, Path] | None = None,
+    only_clip_index: int | None = None,
+) -> list[dict[str, Any]]:
+    """Render fast half-res JPEG still previews for Intro, each Scene, and Outro."""
+    if not (REMOTION_DIR / "package.json").exists():
+        raise VideoRenderError(f"Remotion project not found at {REMOTION_DIR}.")
+
+    work_dir.mkdir(parents=True, exist_ok=True)
+    previews_dir.mkdir(parents=True, exist_ok=True)
+
+    public_job_dir = REMOTION_DIR / "public" / "media" / job_id
+    if staged_files:
+        public_job_dir.mkdir(parents=True, exist_ok=True)
+        for rel_name, src_path in staged_files.items():
+            if src_path.exists():
+                shutil.copy2(src_path, public_job_dir / rel_name)
+
+    props_path = (work_dir / "props.json").resolve()
+    props_path.write_text(
+        json.dumps(props, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+
+    fps = max(1, int(props.get("fps") or config.video_fps or 30))
+    intro_frames = max(30, int(props.get("introDurationInFrames") or 60))
+    outro_frames = max(45, int(props.get("outroDurationInFrames") or 90))
+    scenes = [s for s in props.get("scenes", []) if isinstance(s, dict)]
+
+    clips: list[dict[str, Any]] = []
+    cursor = 0
+    clips.append(
+        {
+            "index": 0,
+            "kind": "intro",
+            "label": "Intro",
+            "scene_type": "intro",
+            "start_frame": cursor,
+            "duration_frames": intro_frames,
+            "duration_sec": round(intro_frames / fps, 2),
+            "sample_frame": cursor + min(intro_frames - 2, max(12, int(intro_frames * 0.65))),
+            "audio_file": None,
+        }
+    )
+    cursor += intro_frames
+
+    for idx, scene in enumerate(scenes, start=1):
+        dur = max(45, int(scene.get("durationInFrames") or 90))
+        audio_src = str(scene.get("audioSrc") or "")
+        audio_file = Path(audio_src).name if audio_src else None
+        clips.append(
+            {
+                "index": idx,
+                "kind": "scene",
+                "scene_index": idx - 1,
+                "label": f"ฉาก {idx}",
+                "scene_type": str(scene.get("type") or "scene"),
+                "start_frame": cursor,
+                "duration_frames": dur,
+                "duration_sec": round(dur / fps, 2),
+                "sample_frame": cursor + min(dur - 5, max(18, int(dur * 0.62))),
+                "audio_file": audio_file,
+            }
+        )
+        cursor += dur
+
+    outro_idx = len(scenes) + 1
+    clips.append(
+        {
+            "index": outro_idx,
+            "kind": "outro",
+            "label": "Outro",
+            "scene_type": "outro",
+            "start_frame": cursor,
+            "duration_frames": outro_frames,
+            "duration_sec": round(outro_frames / fps, 2),
+            "sample_frame": cursor + min(outro_frames - 2, max(15, int(outro_frames * 0.55))),
+            "audio_file": None,
+        }
+    )
+
+    width, height = config.video_dimensions
+    try:
+        for clip in clips:
+            c_idx = int(clip["index"])
+            still_name = f"clip_{c_idx}.jpg"
+            still_path = (previews_dir / still_name).resolve()
+            clip["preview_file"] = still_name
+
+            if only_clip_index is not None and c_idx != only_clip_index and still_path.exists():
+                continue
+
+            cmd = [
+                _npx_executable(),
+                "remotion",
+                "still",
+                "src/index.ts",
+                REMOTION_COMPOSITION_ID,
+                str(still_path),
+                f"--props={props_path}",
+                f"--frame={clip['sample_frame']}",
+                f"--width={width}",
+                f"--height={height}",
+                "--scale=0.5",
+                "--image-format=jpeg",
+                "--jpeg-quality=82",
+                "--log=error",
+            ]
+            logger.info(
+                "Rendering preview still %s (frame=%d)...",
+                still_name,
+                clip["sample_frame"],
+            )
+            proc = subprocess.run(
+                cmd,
+                cwd=str(REMOTION_DIR),
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            if proc.returncode != 0:
+                err_tail = ((proc.stderr or "") + "\n" + (proc.stdout or "")).strip()[-600:]
+                raise VideoRenderError(
+                    f"Remotion still preview failed for {still_name}: {err_tail}"
+                )
+    except FileNotFoundError as exc:
+        raise VideoRenderError("Could not execute `npx` for Remotion still preview.") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise VideoRenderError("Remotion still preview timed out.") from exc
+    finally:
+        if public_job_dir.exists():
+            shutil.rmtree(public_job_dir, ignore_errors=True)
+
+    return clips
+
+
 def _make_future_ai_video_stub(provider_name: str) -> Callable[..., Path]:
     def _stub(**kwargs: Any) -> Path:
         config: AppConfig = kwargs["config"]

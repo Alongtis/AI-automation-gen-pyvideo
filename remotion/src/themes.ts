@@ -17,6 +17,7 @@ export interface ThemePalette {
   accent: string;
   accentSoft: string;
   accentSecondary: string;
+  headlineAccent: string;
   cardBg: string;
   cardActiveBg: string;
   cardBorder: string;
@@ -47,6 +48,7 @@ export const THEMES: Record<ThemeName, ThemePalette> = {
     accent: '#E53935',
     accentSoft: 'rgba(229, 57, 53, 0.14)',
     accentSecondary: '#2563EB',
+    headlineAccent: '#2563EB',
     cardBg: 'rgba(255, 255, 255, 0.92)',
     cardActiveBg: '#FFFFFF',
     cardBorder: 'rgba(15, 23, 42, 0.14)',
@@ -63,14 +65,15 @@ export const THEMES: Record<ThemeName, ThemePalette> = {
   emerald_fintech: {
     name: 'emerald_fintech',
     isLight: false,
-    bgTop: '#03120B',
-    bgBottom: '#07281A',
-    accent: '#22C55E',
-    accentSoft: 'rgba(34, 197, 94, 0.18)',
+    bgTop: '#060D17',
+    bgBottom: '#081C18',
+    accent: '#2DD4BF',
+    accentSoft: 'rgba(45, 212, 191, 0.18)',
     accentSecondary: '#34D399',
-    cardBg: 'rgba(7, 30, 20, 0.86)',
-    cardActiveBg: 'rgba(10, 46, 30, 0.96)',
-    cardBorder: 'rgba(34, 197, 94, 0.34)',
+    headlineAccent: '#FBBF24',
+    cardBg: 'rgba(13, 24, 38, 0.88)',
+    cardActiveBg: 'rgba(13, 38, 44, 0.96)',
+    cardBorder: 'rgba(45, 212, 191, 0.34)',
     textPrimary: '#F0FDF4',
     textMuted: '#A7F3D0',
     badgeText: '#031A0E',
@@ -88,7 +91,8 @@ export const THEMES: Record<ThemeName, ThemePalette> = {
     bgBottom: '#2B1807',
     accent: '#F59E0B',
     accentSoft: 'rgba(245, 158, 11, 0.20)',
-    accentSecondary: '#EF4444',
+    accentSecondary: '#2DD4BF',
+    headlineAccent: '#FBBF24',
     cardBg: 'rgba(34, 21, 9, 0.86)',
     cardActiveBg: 'rgba(52, 31, 12, 0.96)',
     cardBorder: 'rgba(245, 158, 11, 0.38)',
@@ -110,6 +114,7 @@ export const THEMES: Record<ThemeName, ThemePalette> = {
     accent: '#38BDF8',
     accentSoft: 'rgba(56, 189, 248, 0.18)',
     accentSecondary: '#818CF8',
+    headlineAccent: '#FBBF24',
     cardBg: 'rgba(12, 27, 56, 0.84)',
     cardActiveBg: 'rgba(18, 40, 82, 0.96)',
     cardBorder: 'rgba(56, 189, 248, 0.34)',
@@ -132,6 +137,7 @@ export const THEMES: Record<ThemeName, ThemePalette> = {
     accent: '#00E5FF',
     accentSoft: 'rgba(0, 229, 255, 0.16)',
     accentSecondary: '#7C4DFF',
+    headlineAccent: '#FBBF24',
     cardBg: 'rgba(13, 25, 48, 0.80)',
     cardActiveBg: 'rgba(18, 36, 68, 0.96)',
     cardBorder: 'rgba(0, 229, 255, 0.32)',
@@ -153,6 +159,7 @@ export const THEMES: Record<ThemeName, ThemePalette> = {
     accent: '#FF3B4E',
     accentSoft: 'rgba(255, 59, 78, 0.18)',
     accentSecondary: '#F59E0B',
+    headlineAccent: '#FBBF24',
     cardBg: 'rgba(17, 29, 48, 0.84)',
     cardActiveBg: 'rgba(24, 42, 70, 0.96)',
     cardBorder: 'rgba(255, 59, 78, 0.35)',
@@ -174,6 +181,7 @@ export const THEMES: Record<ThemeName, ThemePalette> = {
     accent: '#FF7A18',
     accentSoft: 'rgba(255, 122, 24, 0.18)',
     accentSecondary: '#FACC15',
+    headlineAccent: '#FACC15',
     cardBg: 'rgba(32, 19, 26, 0.84)',
     cardActiveBg: 'rgba(48, 28, 36, 0.96)',
     cardBorder: 'rgba(255, 122, 24, 0.35)',
@@ -195,6 +203,7 @@ export const THEMES: Record<ThemeName, ThemePalette> = {
     accent: '#10B981',
     accentSoft: 'rgba(16, 185, 129, 0.18)',
     accentSecondary: '#38BDF8',
+    headlineAccent: '#FBBF24',
     cardBg: 'rgba(10, 34, 29, 0.84)',
     cardActiveBg: 'rgba(14, 48, 40, 0.96)',
     cardBorder: 'rgba(16, 185, 129, 0.34)',

@@ -47,9 +47,17 @@ const SceneRenderer: React.FC<{
     : 0;
   const volume = Math.max(0, Math.min(1, rawEnvelope));
 
-  const isFullscreenDataScene = scene.type === 'stat_bars' || scene.type === 'vs_compare';
-  const showMascot =
-    typeof scene.show_mascot === 'boolean' ? scene.show_mascot : !isFullscreenDataScene;
+  // Full-width motion scenes keep a clean uncluttered canvas like the approved mockups
+  const isCleanFullWidthScene =
+    scene.type === 'stat_bars' ||
+    scene.type === 'vs_compare' ||
+    scene.type === 'checklist' ||
+    scene.type === 'numbered_list';
+  const showMascot = isCleanFullWidthScene
+    ? false
+    : typeof scene.show_mascot === 'boolean'
+      ? scene.show_mascot
+      : false;
   const mascotSide = scene.mascot_side || (sceneIndex % 2 === 0 ? 'left' : 'right');
   const beatMood = scene.beat_mood || undefined;
   const moodChangeFrame = beatMood && beatMood !== (scene.mood || 'normal')
@@ -89,17 +97,20 @@ const SceneRenderer: React.FC<{
     <AbsoluteFill>
       <AmbientBackground theme={theme} imageSrc={scene.imageSrc} />
 
-      {/* Top safe header bar (>= 64px margin) */}
+      {/* Clean high-contrast top header bar with subtle divider */}
       <div
         style={{
           position: 'absolute',
-          top: 72,
-          left: 68,
-          right: 68,
+          top: 76,
+          left: 64,
+          right: 64,
+          paddingBottom: 20,
+          borderBottom: `1.5px solid ${theme.isLight ? 'rgba(15,23,42,0.12)' : 'rgba(255,255,255,0.12)'}`,
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
           fontFamily: FONT_FAMILY,
+          zIndex: 20,
         }}
       >
         <div
@@ -107,31 +118,29 @@ const SceneRenderer: React.FC<{
             display: 'flex',
             alignItems: 'center',
             gap: 14,
-            fontSize: 26,
+            fontSize: 32,
             fontWeight: 800,
-            letterSpacing: '0.08em',
-            color: theme.textMuted,
+            letterSpacing: '0.03em',
+            color: theme.accent,
+            textShadow: theme.isLight ? 'none' : `0 0 18px ${theme.accent}44`,
           }}
         >
+          <span>{channelName}</span>
           <span
             style={{
               width: 12,
               height: 12,
               borderRadius: '50%',
               background: theme.accent,
+              boxShadow: `0 0 12px ${theme.accent}`,
             }}
           />
-          {channelName}
         </div>
         <div
           style={{
-            padding: '8px 20px',
-            borderRadius: 999,
-            background: theme.cardBg,
-            border: `1.5px solid ${theme.cardBorder}`,
-            fontSize: 24,
-            fontWeight: 700,
-            color: theme.accent,
+            fontSize: 27,
+            fontWeight: 600,
+            color: theme.textMuted,
           }}
         >
           {badge} • {sceneIndex + 1}/{totalScenes}
@@ -156,6 +165,8 @@ const SceneRenderer: React.FC<{
         narration={scene.narration}
         durationInFrames={scene.durationInFrames}
         theme={theme}
+        isSpeaking={isSpeaking}
+        volume={volume}
       />
 
       {scene.audioSrc ? <Audio src={staticFile(scene.audioSrc)} /> : null}

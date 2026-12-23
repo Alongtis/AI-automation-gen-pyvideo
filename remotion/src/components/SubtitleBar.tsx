@@ -6,13 +6,14 @@ interface SubtitleBarProps {
   narration: string;
   durationInFrames: number;
   theme: ThemePalette;
+  isSpeaking?: boolean;
+  volume?: number;
 }
 
 function segmentThaiWords(text: string): string[] {
   const clean = text.replace(/\s+/g, ' ').trim();
   if (!clean) return [];
 
-  // Use native Intl.Segmenter('th') in Chromium/Node 22 so Thai words & tone marks never split mid-word
   const IntlAny = Intl as unknown as {
     Segmenter?: new (
       locale: string,
@@ -33,7 +34,7 @@ function segmentThaiWords(text: string): string[] {
   return clean.split(' ').filter(Boolean);
 }
 
-function splitCaptionChunks(text: string, maxChars = 36): string[][] {
+function splitCaptionChunks(text: string, maxChars = 28): string[][] {
   const words = segmentThaiWords(text);
   if (words.length === 0) return [];
 
@@ -55,17 +56,13 @@ function splitCaptionChunks(text: string, maxChars = 36): string[][] {
   return chunks;
 }
 
-/**
- * Group short Thai words into 3-4 natural spoken phrases per chunk so the active
- * highlight pill feels punchy and never splits a Thai syllable or tone mark.
- */
 function groupIntoPhrases(words: string[]): string[] {
-  if (words.length <= 4) return words;
+  if (words.length <= 3) return words;
   const phrases: string[] = [];
   let buf = '';
   for (const w of words) {
-    if (buf && (buf.length + w.length > 11 || phrases.length >= 3)) {
-      if (phrases.length >= 3) {
+    if (buf && (buf.length + w.length > 10 || phrases.length >= 2)) {
+      if (phrases.length >= 2) {
         buf += w;
         continue;
       }
@@ -79,15 +76,74 @@ function groupIntoPhrases(words: string[]): string[] {
   return phrases;
 }
 
+const WAVE_BAR_COUNT = 35;
+
+const AudioWaveform: React.FC<{
+  theme: ThemePalette;
+  isSpeaking: boolean;
+  volume: number;
+}> = ({theme, isSpeaking, volume}) => {
+  const frame = useCurrentFrame();
+  const center = (WAVE_BAR_COUNT - 1) / 2;
+
+  return (
+    <div
+      style={{
+        marginTop: 22,
+        height: 62,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 9,
+      }}
+    >
+      {Array.from({length: WAVE_BAR_COUNT}, (_, i) => {
+        const distFromCenter = Math.abs(i - center) / center; // 0 at center, 1 at edges
+        const bellEnvelope = Math.cos(distFromCenter * Math.PI * 0.48); // smooth symmetrical bell
+        const wave1 = Math.sin(frame * 0.42 + i * 0.65);
+        const wave2 = Math.cos(frame * 0.71 - i * 1.15);
+        const wave3 = Math.sin(frame * 0.27 + i * 1.9);
+        const rawEnergy = 0.5 + 0.28 * wave1 + 0.14 * wave2 + 0.08 * wave3;
+
+        const speechGain = isSpeaking ? 0.35 + volume * 0.65 : 0.14;
+        const barHeight = Math.max(
+          7,
+          Math.round(8 + 52 * bellEnvelope * rawEnergy * speechGain)
+        );
+        const opacity = 0.45 + 0.55 * bellEnvelope;
+
+        return (
+          <div
+            key={i}
+            style={{
+              width: 6,
+              height: barHeight,
+              borderRadius: 999,
+              background: `linear-gradient(180deg, ${theme.accent}, ${theme.accentSecondary})`,
+              opacity,
+              boxShadow:
+                bellEnvelope > 0.65 && isSpeaking
+                  ? `0 0 12px ${theme.accent}99`
+                  : 'none',
+            }}
+          />
+        );
+      })}
+    </div>
+  );
+};
+
 export const SubtitleBar: React.FC<SubtitleBarProps> = ({
   narration,
   durationInFrames,
   theme,
+  isSpeaking = true,
+  volume = 0.7,
 }) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
 
-  const chunks = splitCaptionChunks(narration, 36);
+  const chunks = splitCaptionChunks(narration, 28);
   if (chunks.length === 0) return null;
 
   const framesPerChunk = Math.max(1, durationInFrames / chunks.length);
@@ -97,11 +153,11 @@ export const SubtitleBar: React.FC<SubtitleBarProps> = ({
   const enter = spring({
     frame: localFrame,
     fps,
-    config: {damping: 16, stiffness: 220},
+    config: {damping: 16, stiffness: 230},
   });
 
   const opacity = interpolate(enter, [0, 1], [0, 1]);
-  const translateY = interpolate(enter, [0, 1], [16, 0]);
+  const translateY = interpolate(enter, [0, 1], [14, 0]);
 
   const tokens = groupIntoPhrases(chunks[chunkIndex]);
   const framesPerToken = Math.max(1, framesPerChunk / Math.max(1, tokens.length));
@@ -117,11 +173,12 @@ export const SubtitleBar: React.FC<SubtitleBarProps> = ({
     <div
       style={{
         position: 'absolute',
-        left: 56,
-        right: 100, // Safe zone for TikTok/Reels/Shorts right-side buttons
-        bottom: 300, // Raised clear of Reels/Shorts/TikTok bottom caption & controls
+        left: 52,
+        right: 52,
+        bottom: 245, // Leaves clean 245px safe zone at bottom for Facebook Reels / TikTok / Shorts captions
         display: 'flex',
-        justifyContent: 'center',
+        flexDirection: 'column',
+        alignItems: 'center',
         pointerEvents: 'none',
         zIndex: 30,
       }}
@@ -130,27 +187,27 @@ export const SubtitleBar: React.FC<SubtitleBarProps> = ({
         style={{
           opacity,
           transform: `translateY(${translateY}px)`,
-          background: theme.subtitleBg,
-          border: `2px solid ${theme.accent}66`,
-          borderRadius: 24,
-          padding: '16px 26px',
-          maxWidth: '100%',
-          boxShadow: '0 14px 36px rgba(0, 0, 0, 0.48)',
+          background: theme.isLight ? 'rgba(15, 23, 42, 0.94)' : 'rgba(15, 23, 42, 0.88)',
+          border: `2px solid ${theme.isLight ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.16)'}`,
+          borderRadius: 999,
+          padding: '16px 36px',
+          maxWidth: '94%',
+          boxShadow: '0 16px 40px rgba(0, 0, 0, 0.5)',
         }}
       >
         <div
           style={{
             fontFamily: FONT_FAMILY,
-            fontSize: 33,
+            fontSize: 38,
             fontWeight: 800,
-            lineHeight: 1.48,
+            lineHeight: 1.38,
             color: theme.subtitleText,
             textAlign: 'center',
             display: 'flex',
             flexWrap: 'wrap',
             justifyContent: 'center',
             alignItems: 'center',
-            gap: '4px 8px',
+            gap: '4px 10px',
           }}
         >
           {tokens.map((tok, idx) => {
@@ -160,14 +217,14 @@ export const SubtitleBar: React.FC<SubtitleBarProps> = ({
                 key={`${tok}-${idx}`}
                 style={{
                   display: 'inline-block',
-                  padding: isActive ? '2px 12px' : '2px 3px',
-                  borderRadius: 12,
+                  padding: isActive ? '2px 14px' : '2px 3px',
+                  borderRadius: 14,
                   background: isActive ? theme.accent : 'transparent',
                   color: isActive ? theme.badgeText : theme.subtitleText,
                   transform: isActive
-                    ? `scale(${interpolate(pillPop, [0, 1], [0.92, 1.05])})`
+                    ? `scale(${interpolate(pillPop, [0, 1], [0.94, 1.04])})`
                     : 'scale(1)',
-                  boxShadow: isActive ? `0 4px 16px ${theme.accent}66` : 'none',
+                  boxShadow: isActive ? `0 4px 18px ${theme.accent}66` : 'none',
                 }}
               >
                 {tok}
@@ -176,6 +233,9 @@ export const SubtitleBar: React.FC<SubtitleBarProps> = ({
           })}
         </div>
       </div>
+
+      {/* Live animated symmetrical audio waveform directly beneath subtitle */}
+      <AudioWaveform theme={theme} isSpeaking={isSpeaking} volume={volume} />
     </div>
   );
 };

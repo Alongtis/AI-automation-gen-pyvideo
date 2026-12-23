@@ -2,7 +2,7 @@
 
 > สรุปสถานะสำหรับเริ่มงานรอบถัดไป อ่านไฟล์นี้ก่อน แล้วเปิดไฟล์ต้นฉบับเฉพาะส่วนที่ต้องแก้
 > กฎเหล็ก: ห้ามอ่าน/เปิดไฟล์ `.env` และห้ามรันโค้ดหรือติดตั้ง dependency บนเครื่อง Host โดยตรง — ต้องรันผ่าน Docker เท่านั้น
-> อัปเดตล่าสุด: 2026-12-22
+> อัปเดตล่าสุด: 2026-12-24
 
 ## 1. สถานะรวม
 | ส่วน | สถานะ |
@@ -18,6 +18,7 @@
 | Web UI ตั้งค่า `.env` + สั่งรัน `--dry-run`/`--once` + ดู Log & พรีวิว MP4 ใน Docker (`web-ui` service, `start-ui.bat`) | ✅ เสร็จแล้ว |
 | อัปเดตกฎเหล็กใน `.agent/skills/` (ห้ามอ่าน `.env` + ห้ามรันบนเครื่อง Host ต้องผ่าน Docker เท่านั้น) | ✅ เสร็จแล้ว |
 | DeepSeek LLM/TTS & Audio Polish (`LLM_SYSTEM_PROMPT` + validator `spoken_text`/`chart_values`/`show_mascot` + DeepSeek TTS 4 ฟิลด์/stream retry + แยกฉากแทรก silence 0.25s + FFmpeg `equalizer`/`acompressor`/`alimiter` + วัด `duration_sec` จริง) | ✅ เสร็จแล้ว |
+| อัปเกรด Remotion Layout & Motion แบบ Bold Full-Width (`SplitHeroHeading` 2 บรรทัด 2 สี + การ์ดซ้อนเต็มจอ + ป้าย 1-2-3/ตัวเชื่อมเด้งตามจังหวะ + Segmented Progress Bar + การ์ดเฉลยพลิก `?` + คลื่นเสียง Audio Waveform 35 แท่งใต้ซับไตเติล) | ✅ เสร็จแล้ว |
 | โพสต์ Facebook Reels / YouTube Shorts / TikTok / Discord Webhook (`src/publisher.py`) | ✅ คงไว้ครบถ้วน |
 
 ## 2. Pipeline และไฟล์หลัก
